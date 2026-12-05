@@ -3,7 +3,6 @@
 //! Залізне правило №1: файлова структура — єдине джерело правди.
 //! Базу `.skri/index.db` можна стерти будь-якої миті — вона перебудовується з файлів.
 
-use crate::frontmatter;
 use crate::{Error, Result};
 use rusqlite::{params, Connection, OptionalExtension};
 use std::path::{Path, PathBuf};
@@ -85,6 +84,7 @@ CREATE TABLE IF NOT EXISTS docs (
   word_count INTEGER
 );
 CREATE VIRTUAL TABLE IF NOT EXISTS docs_fts USING fts5(path UNINDEXED, title, body);
+CREATE TABLE IF NOT EXISTS doc_fingerprints (path TEXT PRIMARY KEY, sha256 TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS entities (
   id INTEGER PRIMARY KEY,
   type TEXT NOT NULL DEFAULT 'персонаж',
@@ -172,6 +172,9 @@ CREATE TABLE IF NOT EXISTS extracted_facts (
 impl ProjectStore {
     /// Ініціалізувати нову папку проєкту з пресетом.
     pub fn init(root: &Path, preset: &str, language: &str) -> Result<Self> {
+        if root.join(".skri/settings.json").exists() {
+            return Err(Error::Invalid("Проєкт уже існує. Відкрийте його — налаштування збережено.".into()));
+        }
         std::fs::create_dir_all(root.join(".skri"))?;
         std::fs::create_dir_all(root.join("manuscript"))?;
         std::fs::create_dir_all(root.join("bible"))?;
@@ -210,14 +213,14 @@ impl ProjectStore {
         let mut stats = IndexStats::default();
         for entry in walkdir::WalkDir::new(&self.root)
             .into_iter()
-            .filter_entry(|e| e.file_name() != ".skri" && e.file_name() != ".git")
+            .filter_entry(|e| e.file_name() != ".skri" && e.file_name() != ".git" && e.path() != self.root.join("exports"))
             .filter_map(|e| e.ok())
         {
             if !entry.file_type().is_file() {
                 continue;
             }
             let path = entry.path();
-            if path.extension().and_then(|e| e.to_str()) != Some("md") {
+            if !matches!(path.extension().and_then(|e| e.to_str()), Some("md" | "txt")) {
                 continue;
             }
             let rel = path
@@ -255,7 +258,14 @@ impl ProjectStore {
             stats.docs += 1;
 
             if let Some((id, old_mtime)) = existing {
-                if old_mtime == mtime as i64 {
+                let raw = std::fs::read(path)?;
+                let mut fingerprint = raw;
+                fingerprint.extend(std::fs::read(self.root.join(".skri/documents.json")).unwrap_or_default());
+                let hash = crate::inkbridge::sha256_hex(&fingerprint);
+                let old_hash: Option<String> = self.conn.query_row(
+                    "SELECT sha256 FROM doc_fingerprints WHERE path=?1", params![rel], |r| r.get(0)
+                ).optional()?;
+                if old_mtime == mtime as i64 && old_hash.as_deref() == Some(hash.as_str()) {
                     let wc: i64 = self
                         .conn
                         .query_row("SELECT word_count FROM docs WHERE id=?1", params![id], |r| {
@@ -302,13 +312,13 @@ impl ProjectStore {
         stats: &mut IndexStats,
     ) -> Result<()> {
         let raw = std::fs::read_to_string(path)?;
-        let parsed = frontmatter::parse(&raw);
+        let parsed = crate::documents::read(&self.root, rel)?;
         let title = parsed
             .meta
             .get("title")
             .cloned()
             .unwrap_or_else(|| {
-                rel.rsplit('/').next().unwrap_or(rel).trim_end_matches(".md").to_string()
+                rel.rsplit('/').next().unwrap_or(rel).trim_end_matches(".md").trim_end_matches(".txt").to_string()
             });
         let lang = parsed.meta.get("lang").cloned().unwrap_or_default();
         let word_count = crate::indexer::count_words(&parsed.body);
@@ -326,6 +336,10 @@ impl ProjectStore {
             "INSERT INTO docs_fts(path, title, body) VALUES (?1, ?2, ?3)",
             params![rel, title, parsed.body],
         )?;
+        let mut fingerprint = raw.into_bytes();
+        fingerprint.extend(std::fs::read(self.root.join(".skri/documents.json")).unwrap_or_default());
+        self.conn.execute("INSERT OR REPLACE INTO doc_fingerprints(path,sha256) VALUES (?1,?2)",
+            params![rel, crate::inkbridge::sha256_hex(&fingerprint)])?;
         Ok(())
     }
 

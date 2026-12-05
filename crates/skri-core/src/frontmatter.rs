@@ -15,7 +15,7 @@ pub struct Parsed {
 /// Розібрати markdown-текст з опційним frontmatter.
 pub fn parse(text: &str) -> Parsed {
     if let Some(rest) = text.strip_prefix("---\n").or_else(|| text.strip_prefix("---\r\n")) {
-        let header_start = 4usize.min(text.len()); // після "---\n"
+        let header_start = text.len() - rest.len();
         if let Some(end_rel) = find_header_end(&text[header_start..]) {
             let header = &text[header_start..header_start + end_rel.0];
             let mut meta = BTreeMap::new();
@@ -24,21 +24,12 @@ pub fn parse(text: &str) -> Parsed {
                     meta.insert(k, v);
                 }
             }
-            // FQA-11 (нативний QA): тіло НЕ включає перенос(и) між закриваючим
-            // `---` і текстом — інакше після «зберіг → перечитав» редактор
-            // росте на зайвий `\n` (лічильник 88→89) і offset-и ядра не
-            // збігаються з редактором. body_start зсувається за зрізані
-            // переноси, тож splice_body = чиста prefix-заміна (ідемпотентно).
-            let raw_body = &rest[end_rel.1..];
-            let stripped = raw_body
-                .len()
-                - raw_body
-                    .trim_start_matches(['\n', '\r'])
-                    .len();
-            let body_start = header_start + end_rel.1 + stripped;
+            // Consume only the delimiter's line ending. Blank lines after it
+            // are authored content; core and editor use exactly the same body.
+            let body_start = header_start + end_rel.1;
             return Parsed {
                 meta,
-                body: raw_body[stripped..].to_string(),
+                body: text[body_start..].to_string(),
                 body_start,
             };
         }
@@ -56,7 +47,9 @@ fn find_header_end(s: &str) -> Option<(usize, usize)> {
         let t = line.trim();
         if t == "---" {
             // тіло починається одразу після закриваючого "---" (разом з його \n, якщо є)
-            let body = line_start + line.len();
+            let mut body = line_start + line.len();
+            if s[body..].starts_with("\r\n") { body += 2; }
+            else if s[body..].starts_with('\n') { body += 1; }
             return Some((line_start, body));
         }
     }
@@ -99,13 +92,7 @@ pub fn splice_body(raw: &str, body: &str) -> String {
         // frontmatter немає — захищати з'єднання нічого
         return body.to_string();
     }
-    // FQA-11: body_start тепер вказує на ПЕРШИЙ символ тіла (parse зрізає
-    // переноси після закриваючого `---`), тож сплайсинг = prefix-заміна:
-    // файл до тіла не змінюється взагалі, і save→read цикл стабільний
-    // незалежно від того, чи редагатор починався з переносів.
-    // FQA-11: тіло нормалізуємо так само, як parse — без початкових переносів
-    // (\u{000D} = CR; літерал '\r' тут не використовується свідомо)
-    let body = body.trim_start_matches(['\n', '\u{000D}']);
+    // Replace the body without changing any header bytes or authored blanks.
     let head = &raw[..parsed.body_start];
     if head.ends_with('\n') || head.ends_with('\r') {
         let mut out = String::with_capacity(head.len() + body.len());
@@ -181,9 +168,23 @@ mod tests {
         for editor_body in ["\n\nТіло.", "# Тіло.", "Тіло."] {
             let out = splice_body("---\ntitle: T\n---\n", editor_body);
             let reread = parse(&out);
-            assert_eq!(reread.body, editor_body.trim_start_matches(['\n', '\r']));
+            assert_eq!(reread.body, editor_body);
             let out2 = splice_body(&out, editor_body);
             assert_eq!(out2, out, "повторний сплайсинг того самого тіла не змінює файл");
+        }
+    }
+
+    #[test]
+    fn windows_and_unicode_round_trip_preserves_body_and_header() {
+        for eol in ["\n", "\r\n"] {
+            let header = format!("---{eol}title: Міра{eol}lang: uk{eol}---{eol}");
+            let raw = format!("{header}\n\nТекст 👩‍💻.\n");
+            let p = parse(&raw);
+            assert_eq!(p.meta["title"], "Міра");
+            assert_eq!(&raw[p.body_start..], p.body);
+            assert_eq!(p.body, "\n\nТекст 👩‍💻.\n");
+            assert_eq!(splice_body(&raw, &p.body), raw);
+            assert_eq!(splice_body(&raw, "\nНовий."), format!("{header}\nНовий."));
         }
     }
 

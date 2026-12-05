@@ -873,8 +873,7 @@ pub fn rebuild(store: &ProjectStore) -> Result<RebuildReport> {
 
     for (i, rel) in paths.iter().enumerate() {
         let ord = chapter_from_path(rel).unwrap_or((i + 1) as i64);
-        let raw = std::fs::read_to_string(store.root.join(rel))?;
-        let parsed = frontmatter::parse(&raw);
+        let parsed = crate::documents::read(&store.root, rel)?;
         let body = parsed.body;
         let day_start = parsed
             .meta

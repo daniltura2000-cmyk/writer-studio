@@ -1,1 +1,1 @@
-{}
+{"editor-events":{"identifier":"editor-events","description":"Allow the editor to receive native close requests before saving a draft.","local":true,"windows":["main"],"permissions":["core:event:allow-listen","core:event:allow-unlisten"]}}

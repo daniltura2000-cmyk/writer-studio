@@ -16,7 +16,6 @@
 //! Std-only: дати — секунди Unix epoch, цивільна дата — арифметикою днів
 //! від епохи (алгоритм Howard Hinnant), chrono не потрібен.
 
-use crate::frontmatter;
 use crate::store::ProjectStore;
 use crate::{Error, Result};
 use rusqlite::{params, OptionalExtension};
@@ -106,7 +105,7 @@ pub fn rebuild(store: &ProjectStore) -> Result<RegistryReport> {
 
     let paths: Vec<String> = {
         let mut stmt = conn.prepare(
-            "SELECT path FROM docs WHERE kind='manuscript' AND path LIKE 'manuscript/%' ORDER BY path",
+            "SELECT path FROM docs WHERE kind='manuscript' ORDER BY path",
         )?;
         let rows = stmt.query_map([], |r| r.get(0))?
             .filter_map(|r| r.ok())
@@ -122,8 +121,7 @@ pub fn rebuild(store: &ProjectStore) -> Result<RegistryReport> {
         if !path.exists() {
             continue;
         }
-        let raw = std::fs::read_to_string(&path)?;
-        let parsed = frontmatter::parse(&raw);
+        let parsed = crate::documents::read(&store.root, rel)?;
         let status = parsed
             .meta
             .get("pub_status")
@@ -294,7 +292,11 @@ pub fn set_status(
     if !platforms.is_empty() {
         updates.push(("pub_platforms", platforms.join(", ")));
     }
-    std::fs::write(&path, upsert_header_keys(&raw, &updates))?;
+    if rel.to_lowercase().ends_with(".txt") {
+        crate::documents::update(&store.root, &rel, &updates)?;
+    } else {
+        std::fs::write(&path, upsert_header_keys(&raw, &updates))?;
+    }
     Ok(())
 }
 

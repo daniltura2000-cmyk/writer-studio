@@ -434,8 +434,7 @@ pub fn scan_project(store: &ProjectStore) -> Result<ScanReport> {
 
 /// Прочитати тіло документа (без frontmatter) з диска.
 pub fn read_body(store: &ProjectStore, rel: &str) -> Result<String> {
-    let raw = std::fs::read_to_string(store.root.join(rel))?;
-    let parsed = crate::frontmatter::parse(&raw);
+    let parsed = crate::documents::read(&store.root, rel)?;
     Ok(parsed.body)
 }
 

@@ -247,6 +247,7 @@ fn frontmatter_body_offset_matches() {
     // `---` зрізані) — offset-и ядра збігаються з редактором
     let doc = "---\ntitle: X\n---\n\nТіло";
     let p = frontmatter::parse(doc);
-    assert_eq!(&doc[p.body_start..], "Тіло");
+    assert_eq!(&doc[p.body_start..], "\nТіло");
+    assert_eq!(&doc[p.body_start..], p.body);
     let _ = Path::new("");
 }

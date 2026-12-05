@@ -65,26 +65,13 @@ pub struct RulesRecap {
 /// Перелік глав рукопису: `manuscript/*.md`, сорт за іменем файлу,
 /// номер глави = позиція в списку (1-based).
 pub fn chapters(store: &ProjectStore) -> Result<Vec<ChapterRef>> {
-    let dir = store.root.join("manuscript");
-    let mut names: Vec<String> = match std::fs::read_dir(&dir) {
-        Ok(rd) => rd
-            .filter_map(|e| e.ok())
-            .map(|e| e.file_name().to_string_lossy().to_string())
-            .filter(|n| n.to_lowercase().ends_with(".md"))
-            .collect(),
-        Err(_) => Vec::new(),
-    };
-    names.sort();
-    let mut out = Vec::with_capacity(names.len());
-    for (i, name) in names.into_iter().enumerate() {
-        let rel = format!("manuscript/{name}");
+    store.reindex()?;
+    let mut stmt = store.conn().prepare("SELECT path, title FROM docs WHERE kind='manuscript' ORDER BY path")?;
+    let docs = stmt.query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)))?.collect::<std::result::Result<Vec<_>, _>>()?;
+    let mut out = Vec::new();
+    for (i, (rel, title)) in docs.into_iter().enumerate() {
         let body = indexer::read_body(store, &rel)?;
-        out.push(ChapterRef {
-            num: i + 1,
-            path: rel,
-            title: name.trim_end_matches(".md").to_string(),
-            words: indexer::count_words(&body),
-        });
+        out.push(ChapterRef { num: i + 1, path: rel, title, words: indexer::count_words(&body) });
     }
     Ok(out)
 }

@@ -713,7 +713,34 @@ const I18N = {
   },
 };
 
-let lang = localStorage.getItem("skri.lang") || "uk";
+const SAFETY_TEXT = {
+  uk: { draft_saved: "Чернетку відновлення збережено на цьому комп’ютері", draft_restore: "Знайдено незбережену чернетку цієї глави. Відновити її?", external_change: "Файл змінено поза редактором. Твій текст залишився в редакторі та чернетці відновлення. Збережи його копію перед повторним відкриттям глави.", draft_failed: "Не вдалося зберегти чернетку відновлення. Збережи главу перед закриттям.", save_first: "Є незбережені зміни. Зберегти їх перед переходом або закриттям?", discard_next: "Відкинути незбережені зміни? Скасувати — залишитися в редакторі.", save_mismatch: "Перевірка збереження не пройшла. Текст залишено в редакторі.", w_animation_t: "Сценарій анімації", w_animation_d: "Перевіряй структуру епізоду, сцени та правила світу.", w_journal_t: "Статті та журналістика", w_journal_d: "Пиши статті; облік джерел і фактів доступний через CLI." },
+  en: { draft_saved: "Recovery draft saved on this computer", draft_restore: "An unsaved draft of this chapter was found. Restore it?", external_change: "This file changed outside the editor. Your text remains in the editor and recovery draft. Copy it before reopening the chapter.", draft_failed: "Could not save a recovery draft. Save this chapter before closing.", save_first: "You have unsaved changes. Save before leaving or closing?", discard_next: "Discard unsaved changes? Cancel keeps you in the editor.", save_mismatch: "Save verification failed. Your text remains in the editor.", w_animation_t: "Animation script", w_animation_d: "Check episode structure, scenes and world rules.", w_journal_t: "Articles and journalism", w_journal_d: "Write articles; source and fact tracking is available through the CLI." },
+  ru: { draft_saved: "Черновик восстановления сохранён на этом компьютере", draft_restore: "Найден несохранённый черновик этой главы. Восстановить его?", external_change: "Файл изменён вне редактора. Твой текст остался в редакторе и черновике восстановления. Сохрани его копию перед повторным открытием главы.", draft_failed: "Не удалось сохранить черновик восстановления. Сохрани главу перед закрытием.", save_first: "Есть несохранённые изменения. Сохранить перед переходом или закрытием?", discard_next: "Отбросить несохранённые изменения? Отмена — остаться в редакторе.", save_mismatch: "Проверка сохранения не прошла. Текст остался в редакторе.", w_animation_t: "Сценарий анимации", w_animation_d: "Проверяй структуру эпизода, сцены и правила мира.", w_journal_t: "Статьи и журналистика", w_journal_d: "Пиши статьи; учёт источников и фактов доступен через CLI." },
+};
+for (const l of Object.keys(SAFETY_TEXT)) Object.assign(I18N[l], SAFETY_TEXT[l]);
+
+for (const [l, texts] of Object.entries({
+  uk: { search_ph: "Знайти фразу в рукописі", search_btn: "Знайти", search_none: "Збігів не знайдено", export_title: "Експорт книги", export_hint: "Усі збережені глави за порядком у списку. Копія з’явиться в exports усередині проєкту.", export_done: "Експорт збережено: {path}" },
+  en: { search_ph: "Find a phrase in the manuscript", search_btn: "Search", search_none: "No matches found", export_title: "Export book", export_hint: "All saved chapters in list order. A copy is saved in exports inside your project.", export_done: "Export saved: {path}" },
+  ru: { search_ph: "Найти фразу в рукописи", search_btn: "Найти", search_none: "Совпадений не найдено", export_title: "Экспорт книги", export_hint: "Все сохранённые главы в порядке списка. Копия появится в exports внутри проекта.", export_done: "Экспорт сохранён: {path}" },
+})) Object.assign(I18N[l], texts);
+
+const LIBRARY_TEXT = {
+  ru: { library_title: "Мои книги", library_hint: "Выбери книгу — или начни новую историю.", new_book: "Новая книга", book_name: "Название", book_name_ph: "Например, За горизонтом", create_book: "Создать и начать писать", portable_hint: "Книга сохранится рядом с программой: saves → название книги → главы .txt. Никаких путей вводить не нужно.", close_library: "Вернуться к тексту", open_folder: "Открыть папку с книгой…", advanced_folder: "Указать папку вручную", chapter_name_ph: "Название главы (необязательно)", library_empty: "Твоя первая книга начинается здесь.", book_default: "Новая книга", chapter_first: "Глава 1", chapters_sub: "Все главы этой книги. Выбери главу или создай новую.", ed_empty_d: "Нажми «Создать главу» — и начинай писать.", ed_meta_nofm: "", no_docs: "Здесь появятся главы твоей книги.", start_sub: "Выбери инструменты под свой текст. Все книги остаются в твоей папке saves.", setup_preset: "Что ты пишешь?", wiz_done_d: "Назови книгу — и начинай писать. Файлы сохраняются автоматически рядом с программой.", btn_new_chapter: "+ Глава", novel_label: "Роман или повесть", web_label: "Вебновелла и серия", game_label: "Игра и диалоги", animation_label: "Анимация и сценарий", notes_label: "Заметки и статьи", journal_label: "Журналистика" },
+  uk: { library_title: "Мої книги", library_hint: "Вибери книгу — або почни нову історію.", new_book: "Нова книга", book_name: "Назва", book_name_ph: "Наприклад, За обрієм", create_book: "Створити й почати писати", portable_hint: "Книга збережеться біля програми: saves → назва книги → глави .txt. Шлях вводити не потрібно.", close_library: "Повернутися до тексту", open_folder: "Відкрити папку з книгою…", advanced_folder: "Вказати папку вручну", chapter_name_ph: "Назва глави (необов’язково)", library_empty: "Твоя перша книга починається тут.", book_default: "Нова книга", chapter_first: "Глава 1", chapters_sub: "Усі глави цієї книги. Вибери главу або створи нову.", ed_empty_d: "Натисни «Створити главу» — і починай писати.", ed_meta_nofm: "", no_docs: "Тут з’являться глави твоєї книги.", start_sub: "Вибери інструменти під свій текст. Усі книги залишаються у твоїй папці saves.", setup_preset: "Що ти пишеш?", wiz_done_d: "Назви книгу — і починай писати. Файли зберігаються біля програми.", btn_new_chapter: "+ Глава", novel_label: "Роман або повість", web_label: "Вебновелла та серія", game_label: "Гра та діалоги", animation_label: "Анімація та сценарій", notes_label: "Нотатки та статті", journal_label: "Журналістика" },
+  en: { library_title: "My books", library_hint: "Pick a book — or start a new story.", new_book: "New book", book_name: "Title", book_name_ph: "For example, Beyond the horizon", create_book: "Create and start writing", portable_hint: "Saved beside the app: saves → book title → .txt chapters. No paths to enter.", close_library: "Back to writing", open_folder: "Open a book folder…", advanced_folder: "Enter a folder path manually", chapter_name_ph: "Chapter title (optional)", library_empty: "Your first book starts here.", book_default: "New book", chapter_first: "Chapter 1", chapters_sub: "All chapters in this book. Pick a chapter or create a new one.", ed_empty_d: "Create a chapter and start writing.", ed_meta_nofm: "", no_docs: "Your chapters will appear here.", start_sub: "Choose tools for your writing. Your books stay in the saves folder.", setup_preset: "What are you writing?", wiz_done_d: "Name your book and start writing. Files are saved beside the app.", btn_new_chapter: "+ Chapter", novel_label: "Novel or novella", web_label: "Web novel and series", game_label: "Game and dialogue", animation_label: "Animation and script", notes_label: "Notes and articles", journal_label: "Journalism" },
+};
+for (const l of Object.keys(LIBRARY_TEXT)) Object.assign(I18N[l], LIBRARY_TEXT[l]);
+const PRESET_LABELS = { "novelist-uk": "novel_label", "webnovelist-uk": "web_label", "game-narrative-uk": "game_label", "animation-uk": "animation_label", "note-taker-uk": "notes_label", "journalist-uk": "journal_label" };
+
+for (const [l, text] of Object.entries({
+  uk: { pub_date_label: "Дата публікації", apply_date: "Зберегти дату", cancel_action: "Скасувати" },
+  ru: { pub_date_label: "Дата публикации", apply_date: "Сохранить дату", cancel_action: "Отмена" },
+  en: { pub_date_label: "Publication date", apply_date: "Save date", cancel_action: "Cancel" },
+})) Object.assign(I18N[l], text);
+
+let lang = localStorage.getItem("skri.lang") || (navigator.language || "uk").slice(0, 2);
 if (!I18N[lang]) lang = "uk";
 
 function t(key, params) {
@@ -736,6 +763,7 @@ function applyI18n() {
   document.querySelectorAll("[data-i18n]").forEach((el) => { el.textContent = t(el.dataset.i18n); });
   document.querySelectorAll("[data-i18n-ph]").forEach((el) => { el.placeholder = t(el.dataset.i18nPh); });
   $("langSel").value = lang;
+  $("libraryLang").value = lang;
   $("themeBtn").title = t("theme_btn");
   $("themeBtn").textContent = document.documentElement.dataset.theme === "light" ? "🌙" : "☀️";
   // динамічні частини, якщо вже завантажені
@@ -764,12 +792,21 @@ function applyI18n() {
   if (lastEpisode) renderEpisode(lastEpisode.rel, lastEpisode.r);
   if (root) loadDocs();
   updateCounts();
+  const selectedPreset = $("setupPreset").value;
+  fillPresets().then(() => selectSetupPreset(selectedPreset));
+  if (!$("setup").classList.contains("hidden")) refreshLibrary();
   renderWizardCards();
 }
 
 // --- перемикач мови (шапка) ---
 $("langSel").onchange = () => {
   lang = $("langSel").value;
+  localStorage.setItem("skri.lang", lang);
+  applyI18n();
+};
+
+$("libraryLang").onchange = () => {
+  lang = $("libraryLang").value;
   localStorage.setItem("skri.lang", lang);
   applyI18n();
 };
@@ -787,7 +824,7 @@ $("themeBtn").onclick = () =>
    інфраструктура
    ============================================================ */
 function esc(s) {
-  return String(s).replace(/[&<>\\\"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+  return String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 }
 
 async function cmd(name, args = {}) {
@@ -824,9 +861,11 @@ document.querySelectorAll("nav .tab").forEach((tb) => {
    ============================================================ */
 const WIZ_PRESETS = {
   novel: "novelist-uk",
-  webnovel: "novelist-uk",
+  webnovel: "webnovelist-uk",
   game: "game-narrative-uk",
   notes: "note-taker-uk",
+  animation: "animation-uk",
+  journal: "journalist-uk",
 };
 let wizPreset = null;
 
@@ -836,6 +875,8 @@ function renderWizardCards() {
     ["webnovel", "w_web_t", "w_web_d", "📰"],
     ["game", "w_game_t", "w_game_d", "🎮"],
     ["notes", "w_notes_t", "w_notes_d", "🗂️"],
+    ["animation", "w_animation_t", "w_animation_d", "🎬"],
+    ["journal", "w_journal_t", "w_journal_d", "✍️"],
   ]
     .map(
       ([id, tk, dk, ico]) =>
@@ -923,6 +964,9 @@ function resetProjectState() {
   $("saveState").className = "note";
   $("editorEmpty").classList.remove("hidden");
   $("docList").innerHTML = "";
+  $("searchResults").innerHTML = "";
+  $("searchQuery").value = "";
+  $("exportResult").textContent = "";
   // біблія
   lastCards = null;
   delete $("cards").dataset.loaded;
@@ -957,15 +1001,9 @@ async function openProject(path, quiet = false) {
   // «Скинути» → продовжити; «Скасувати» → взагалі не чіпати проєкт.
   // Результат: true = відкрито, false = не проєкт skri, "cancelled" =
   // користувач відмовився (жодних змін стану, callers НЕ показують помилку).
-  if (!quiet && currentDoc && dirty) {
-    if (confirm(t("fqa09_save_first"))) {
-      const r = await cmdq("write_doc", { rel: currentDoc.path, body: editor.value });
-      if (r.err != null) { alert(t("fqa09_save_failed") + "\n" + r.err); return "cancelled"; }
-      dirty = false;
-    } else if (!confirm(t("fqa09_discard_confirm"))) {
-      return "cancelled"; // скасовано — залишаємось у поточному проєкті з текстом
-    }
-  }
+  if (!quiet && !(await leaveDraft())) return "cancelled";
+  const info = await cmdq("project_info", { root: path });
+  if (info.err != null) return false;
   root = path;
   projGen++; // QA-10: stale-результати перевірок попереднього проєкту ігноруються
   localStorage.setItem("skri.root", root);
@@ -973,31 +1011,46 @@ async function openProject(path, quiet = false) {
   resetProjectState();
   $("projRoot").value = root;
   $("setupRoot").value = root;
-  const r = await cmdq("project_info");
+  const r = info;
   if (r.err != null) {
     setProjState(false, "");
     return false;
   }
   const s = r.ok;
+  $("bookName").textContent = s?.title || path.replace(/\\/g, "/").split("/").filter(Boolean).pop();
   setProjState(true, s?.preset ?? "");
   $("setup").classList.add("hidden");
   await loadDocs();
   return true;
 }
 
-$("openProj").onclick = async () => {
-  const ok = await openProject($("projRoot").value.trim());
-  if (ok === "cancelled") return; // користувач відмовився — НЕ «не проєкт»
-  if (!ok) {
-    $("setupMsg").textContent = t("setup_notproj");
-    $("setupMsg").className = "note err";
-    showSetup(false);
-  }
+$("openProj").onclick = () => showSetup(false);
+$("setupClose").onclick = () => { if (root && lastProjOk) $("setup").classList.add("hidden"); };
+async function refreshLibrary() {
+  const response = await cmdq("list_books");
+  const books = response.ok || [];
+  $("bookList").innerHTML = books.map((book, i) => `<button class="book-tile" data-book="${i}"><span class="book-cover">▤</span><span class="book-tile-title">${esc(book.title)}</span><span class="pane-sub">${esc(t(PRESET_LABELS[book.preset] || "novel_label"))}</span></button>`).join("") || `<p class="library-empty">${esc(t("library_empty"))}</p>`;
+  $("bookList").querySelectorAll("button").forEach(button => button.onclick = async () => {
+    const book = books[+button.dataset.book];
+    if (await openProject(book.root) === true) {
+      $("bookName").textContent = book.title;
+      const docs = await cmd("list_docs");
+      if (docs.length) await openDoc(docs.find(d => d.path === localStorage.getItem("skri.lastdoc:" + root))?.path || docs[0].path);
+    }
+  });
+}
+$("pickBookFolder").onclick = async () => {
+  const path = await cmd("pick_book_folder");
+  if (!path) return;
+  const ok = await openProject(path);
+  if (ok === false) { $("setupMsg").textContent = t("setup_notproj"); }
 };
-
 function showSetup(fillRoot = true) {
   if (fillRoot && !$("setupRoot").value) $("setupRoot").value = root;
   $("setup").classList.remove("hidden");
+  $("setupClose").hidden = !lastProjOk;
+  refreshLibrary();
+  setTimeout(() => $("bookTitle").focus(), 0);
 }
 
 function selectSetupPreset(id) {
@@ -1009,7 +1062,7 @@ async function fillPresets() {
   try {
     const presets = await cmd("list_presets");
     $("setupPreset").innerHTML = presets
-      .map((p) => `<option value="${esc(p.id)}">${esc(p.id)} — ${esc(p.desc)}</option>`)
+      .map((p) => `<option value="${esc(p.id)}">${esc(t(PRESET_LABELS[p.id] || p.id))}</option>`)
       .join("");
   } catch { /* без invoke — поле просто порожнє */ }
 }
@@ -1022,19 +1075,23 @@ $("setupOpen").onclick = async () => {
   if (!ok) { $("setupMsg").textContent = t("setup_notproj"); $("setupMsg").className = "note err"; }
 };
 
-$("setupCreate").onclick = async () => {
-  const p = $("setupRoot").value.trim();
-  if (!p) { $("setupMsg").textContent = t("setup_need_path"); $("setupMsg").className = "note err"; return; }
+$("createBookForm").onsubmit = async (event) => {
+  event.preventDefault();
+  if ($("setupCreate").disabled) return;
+  if (!(await leaveDraft())) return;
+  $("setupCreate").disabled = true;
   try {
-    root = p; // cmd() підставляє root сам — до створення він ще не був виставлений
-    localStorage.setItem("skri.root", root);
-    const r = await cmdq("init_project", { preset: $("setupPreset").value });
-    if (r.err != null) { $("setupMsg").textContent = t("setup_create_fail") + " " + r.err; $("setupMsg").className = "note err"; return; }
+    const title = $("bookTitle").value.trim() || t("book_default");
+    const book = await cmd("create_book", { title, preset: $("setupPreset").value, chapter_title: t("chapter_first") });
     $("setupMsg").textContent = "";
-    await openProject(p);
-  } catch (e) {
-    $("setupMsg").textContent = t("setup_create_fail") + " " + e;
-  }
+    if (await openProject(book.root) === true) {
+      $("bookName").textContent = book.title;
+      const docs = await cmd("list_docs");
+      if (docs.length) await openDoc(docs.find(d => d.path === localStorage.getItem("skri.lastdoc:" + root))?.path || docs[0].path);
+      $("bookTitle").value = "";
+    }
+  } catch (e) { $("setupMsg").textContent = t("setup_create_fail") + " " + e; }
+  finally { $("setupCreate").disabled = false; }
 };
 
 /* ============================================================
@@ -1060,8 +1117,9 @@ let dirty = false;
 
 async function loadDocs() {
   if (!root) return;
+  const gen = projGen;
   const docs = await cmdq("list_docs");
-  if (docs.err != null) return;
+  if (docs.err != null || gen !== projGen) return;
   $("docList").innerHTML =
     docs.ok
       .map(
@@ -1080,8 +1138,10 @@ $("btnReloadDocs").onclick = loadDocs;
 
 $("btnNewDoc").onclick = async () => {
   if (!root) { showSetup(false); return; }
-  const title = prompt(t("new_chapter_prompt"), t("new_chapter_default"));
-  if (title === null) return;
+  if (!(await leaveDraft())) return;
+  const docs = await cmd("list_docs");
+  const title = $("newDocTitle").value.trim() || t("new_chapter_default") + " " + (docs.length + 1);
+  $("newDocTitle").value = "";
   const rel = await cmd("new_doc", { title: title.trim() || t("new_chapter_default") });
   await loadDocs();
   await openDoc(rel);
@@ -1090,17 +1150,23 @@ $("btnNewDoc").onclick = async () => {
 // шапка метаданих редактора (pub_status тощо) — спільна для openDoc і
 // FQA-08 (оновлення після release_set_status)
 function renderDocMeta(d) {
-  $("docMeta").textContent = d.has_frontmatter
-    ? t("ed_meta_fm") + " " + d.meta.map(([k, v]) => `${k}=${v}`).join(", ")
-    : t("ed_meta_nofm");
+  const fields = Object.fromEntries(d.meta || []);
+  $("docMeta").textContent = fields.pub_status ? t("st_" + fields.pub_status) + (fields.pub_date ? " · " + fields.pub_date : "") : "";
 }
 
 async function openDoc(path) {
-  if (dirty && !confirm(t("confirm_unsaved"))) return null; // FQA-11: скасовано — нічого не завантажено
+  if (!(await leaveDraft())) return null;
+  const gen = projGen, request = ++docRequest;
   const d = await cmd("read_doc", { rel: path });
+  if (gen !== projGen || request !== docRequest) return null;
   currentDoc = d;
+  localStorage.setItem("skri.lastdoc:" + root, path);
   dirty = false;
-  $("editor").value = d.body;
+  $("editor").value = d.body.replace(/\r\n/g, "\n");
+  try {
+    const draft = JSON.parse(localStorage.getItem(draftKey()) || "null");
+    if (draft && draft.body !== editor.value && confirm(t("draft_restore"))) { editor.value = draft.body; dirty = true; }
+  } catch { /* malformed recovery data must not block opening */ }
   $("docTitle").textContent = d.title;
   renderDocMeta(d);
   $("saveState").textContent = "";
@@ -1111,7 +1177,41 @@ async function openDoc(path) {
 }
 
 const editor = $("editor");
-editor.addEventListener("input", () => { dirty = true; updateCounts(); });
+let docRequest = 0;
+function draftKey(doc = currentDoc, project = root) { return "skri.draft:" + project + "|" + doc.path; }
+function rememberDraft() {
+  if (!currentDoc) return;
+  try {
+    localStorage.setItem(draftKey(), JSON.stringify({ body: editor.value, updated: Date.now() }));
+    $("saveState").textContent = t("draft_saved");
+  } catch { $("saveState").textContent = t("draft_failed"); }
+}
+async function leaveDraft() {
+  if (!currentDoc || !dirty) return true;
+  if (confirm(t("save_first"))) return !!(await saveDoc());
+  if (!confirm(t("discard_next"))) return false;
+  localStorage.removeItem(draftKey());
+  dirty = false;
+  return true;
+}
+let autosaveTimer;
+function scheduleAutosave() {
+  clearTimeout(autosaveTimer);
+  const doc = currentDoc, gen = projGen;
+  autosaveTimer = setTimeout(() => {
+    if (doc !== currentDoc || gen !== projGen || !dirty) return;
+    if (saving) { scheduleAutosave(); return; }
+    saveDoc(true);
+  }, 900);
+}
+editor.addEventListener("input", () => { dirty = true; rememberDraft(); updateCounts(); scheduleAutosave(); });
+let closing = false;
+window.__TAURI__?.event?.listen("editor-close-requested", async () => {
+  if (closing) return;
+  closing = true;
+  try { if (await leaveDraft()) await cmd("close_window"); }
+  finally { closing = false; }
+});
 
 function updateCounts() {
   const body = editor.value;
@@ -1119,47 +1219,43 @@ function updateCounts() {
   $("cntWords").textContent = `${words} ${plural(words, I18N[lang].words)} · ${body.length} ${plural(body.length, I18N[lang].chars)}`;
 }
 
-async function saveDoc() {
-  if (!currentDoc) { $("saveState").textContent = t("no_doc_save"); return; }
-  // QA-10: глава має належати ПОТОЧНОМУ проєкту. read_doc віддає
-  // project_root — якщо він не збігається з відкритим root, збереження
-  // скасовуємо ще ДО виклику write_doc (бекенд додатково відмовляє шляхи
-  // поза коренем — подвійний захист).
-  if (currentDoc.project_root && !sameRoot(currentDoc.project_root, root)) {
-    dirty = false;
-    currentDoc = null;
-    $("saveState").className = "note err";
-    $("saveState").textContent = t("save_wrong_project");
-    return;
-  }
+let saving = false;
+async function saveDoc(automatic = false) {
+  if (!currentDoc || saving) return false;
+  if (currentDoc.project_root && !sameRoot(currentDoc.project_root, root)) return false;
+  const doc = currentDoc, project = root, body = editor.value, gen = projGen;
+  saving = true;
+  $("btnSave").disabled = true;
   try {
-    await cmd("write_doc", { rel: currentDoc.path, body: editor.value });
-    // QA-01: тиха повторна перевірка — прочитали файл назад і звірили з тим,
-    // що мали зберегти. Порожній/без тексту при непорожньому редакторі =
-    // підозріло: показуємо попередження і НЕ ховаємо статус (не пишемо
-    // «збережено», не скидаємо dirty — користувач має перевірити файл).
-    const r = await cmdq("read_doc", { rel: currentDoc.path });
-    const body = r.ok && typeof r.ok.body === "string" ? r.ok.body : null;
-    if (r.err != null || (body !== null && !body.trim() && editor.value.trim())) {
+    const r = await cmdq("save_doc_checked", { root: project, rel: doc.path, body, expected_body: doc.body });
+    if (r.err != null) {
+      const message = r.err.includes("EXTERNAL_CHANGE") ? t("external_change") : t("err_cmd") + "\n" + r.err;
+      $("saveState").textContent = message;
       $("saveState").className = "note err";
-      $("saveState").textContent = t("save_suspicious");
-      return;
+      if (!automatic) alert(message);
+      return false;
     }
-    dirty = false;
-    const now = new Date();
+    const check = await cmdq("read_doc", { root: project, rel: doc.path });
+    if (check.err != null || check.ok.body.replace(/\r\n/g, "\n") !== body) {
+      $("saveState").textContent = t("save_mismatch");
+      return false;
+    }
+    if (gen !== projGen || currentDoc !== doc) return false;
+    currentDoc = check.ok;
+    dirty = editor.value !== body;
+    if (dirty) rememberDraft(); else localStorage.removeItem(draftKey());
     $("saveState").className = "note";
-    $("saveState").textContent = t("saved_at", {
-      t: String(now.getHours()).padStart(2, "0") + ":" + String(now.getMinutes()).padStart(2, "0"),
-    });
-    await loadDocs(); // свіжі word_count у списку
-  } catch { /* помилку вже показано в cmd() */ }
+    $("saveState").textContent = dirty ? t("draft_saved") : t("saved_at", { t: new Date().toLocaleTimeString([], {hour: "2-digit", minute: "2-digit"}) });
+    await loadDocs();
+    return !dirty;
+  } finally { saving = false; $("btnSave").disabled = false; }
 }
 // порівняння коренів: роздільники/регістр/хвостові слеші не мають значення
 function sameRoot(a, b) {
   const norm = (p) => String(p || "").replace(/\\+/g, "/").replace(/\/+$/, "").toLowerCase();
   return norm(a) === norm(b);
 }
-$("btnSave").onclick = saveDoc;
+$("btnSave").onclick = () => saveDoc();
 
 // Ctrl+S — збереження (глобально, перехоплюємо браузерний діалог)
 window.addEventListener("keydown", (e) => {
@@ -1728,7 +1824,7 @@ $("btnCheck").onclick = async () => {
   // чесну пораду-картку (kind='__stale_draft'), що перевірено збережену версію.
   let staleDraft = false;
   if (currentDoc && dirty) {
-    if (confirm(t("fqa04_save_first"))) await saveDoc();
+    if (confirm(t("fqa04_save_first"))) staleDraft = !(await saveDoc());
     else staleDraft = true;
   }
   try {
@@ -1907,6 +2003,11 @@ function renderRelease(b) {
             `<label class="kstatus-line"><select class="kstatus" data-doc="${esc(c.doc_path)}" data-status="${esc(c.status)}" aria-label="${esc(t("move_to", { s: t("st_" + c.status) }))}">${STATUSES.map(
               (s) => `<option value="${s}"${s === c.status ? " selected" : ""}>${esc(t("st_" + s))}</option>`
             ).join("")}</select></label>`}
+          <div class="kdate-form ${c.status === "scheduled" ? "" : "hidden"}">
+            <label>${esc(t("pub_date_label"))}<input type="date" class="kdate" value="${c.pub_date ? new Date(c.pub_date * 1000).toISOString().slice(0,10) : new Date(Date.now() + 7 * 86400000).toISOString().slice(0,10)}"></label>
+            <div class="row"><button class="save-date compact">${esc(t("apply_date"))}</button><button class="cancel-date compact">${esc(t("cancel_action"))}</button></div>
+            <p class="date-error note err" role="status"></p>
+          </div>
         </div>`
           )
           .join("")}
@@ -1915,43 +2016,35 @@ function renderRelease(b) {
         .join("")
     : `<div class="empty"><span class="ico">🗓️</span>${esc(t("no_release"))}</div>`;
 
-  $("kanban").querySelectorAll("select.kstatus").forEach((sel) => {
+  $("kanban").querySelectorAll("select.kstatus").forEach(sel => {
+    const card = sel.closest(".kcard"), form = card.querySelector(".kdate-form"), date = card.querySelector(".kdate");
     sel.onchange = async () => {
-      const rel = sel.dataset.doc;
-      const status = sel.value;
-      let pubDate; // FQA-06: перехід у «Заплановано» питає дату (за замовчуванням сьогодні+7)
-      if (status === "scheduled") {
-        const def = new Date(Date.now() + 7 * 86400000).toISOString().slice(0, 10);
-        const d = prompt(t("fqa06_date_prompt"), def);
-        if (d === null) { sel.value = sel.dataset.status; return; } // скасовано — статус не змінюємо
-        pubDate = d.trim();
-        // FQA-06 (нативний QA): порожня/нереальна дата НЕ переводить главу в
-        // «Заплановано» — чесна помилка, статус лишається попереднім
-        if (!isValidYmd(pubDate)) {
-          sel.value = sel.dataset.status;
-          alert(t("fqa06_date_invalid"));
-          return;
-        }
-      }
-      try {
-        await cmd("release_set_status", { rel, status, pub_date: pubDate || undefined });
-        // FQA-08: якщо ця глава відкрита в редакторі — оновлюємо docMeta
-        // (pub_status у шапці редактора мусить показати новий статус)
-        if (currentDoc && sameRoot(currentDoc.path, rel)) {
-          try {
-            const d = await cmd("read_doc", { rel });
-            currentDoc = d;
-            renderDocMeta(d);
-          } catch { /* помилку вже показано в cmd() */ }
-        }
-        await loadRelease();
-      } catch {
-        // помилку вже показано в cmd(); FQA-06: канбан перечитується —
-        // селект повертається до РЕАЛЬНОГО статусу на диску
-        try { await loadRelease(); } catch { /* ігноруємо */ }
-      }
+      if (sel.value === "scheduled") { form.classList.remove("hidden"); date.focus(); return; }
+      await saveReleaseStatus(sel, sel.value);
+    };
+    card.querySelector(".save-date").onclick = async () => {
+      if (!isValidYmd(date.value)) { card.querySelector(".date-error").textContent = t("fqa06_date_invalid"); return; }
+      await saveReleaseStatus(sel, "scheduled", date.value);
+    };
+    card.querySelector(".cancel-date").onclick = () => {
+      sel.value = sel.dataset.status;
+      if (lastBoard) renderRelease(lastBoard);
     };
   });
+}
+
+async function saveReleaseStatus(sel, status, pubDate) {
+  const rel = sel.dataset.doc, gen = projGen;
+  sel.disabled = true;
+  try {
+    await cmd("release_set_status", { rel, status, pub_date: pubDate || undefined });
+    if (gen !== projGen) return;
+    if (currentDoc && currentDoc.path === rel) {
+      const d = await cmd("read_doc", { rel });
+      currentDoc = { ...currentDoc, meta: d.meta, has_frontmatter: d.has_frontmatter };
+      renderDocMeta(d);
+    }
+  } finally { if (gen === projGen) await loadRelease(); }
 }
 
 async function loadRelease() {
@@ -2090,12 +2183,42 @@ async function applyModel() {
   applyI18n();               // переклад усіх статичних рядків
 
   // перший запуск → майстер; інакше — одразу до проєкту
-  if (!localStorage.getItem("skri.onboarded")) {
-    showWizard();
-  } else if (root) {
+  if (root) {
     const ok = await openProject(root);
-    if (ok === false) showSetup(false); // "cancelled" → залишаємось як є
+    if (ok === false) showSetup(false);
+    else if (ok === true) { const last = localStorage.getItem("skri.lastdoc:" + root); if (last) { const docs = await cmd("list_docs"); if (docs.some(d => d.path === last)) await openDoc(last); } }
   } else {
     showSetup(false);
   }
 })();
+
+$("searchForm").onsubmit = async (event) => {
+  event.preventDefault();
+  if (!root) return;
+  const gen = projGen, query = $("searchQuery").value;
+  const results = await cmd("search_manuscript", { query });
+  if (gen !== projGen || query !== $("searchQuery").value) return;
+  $("searchResults").innerHTML = results.map(([path, title, snippet]) => `<button class="doc" data-path="${esc(path)}"><span class="t">${esc(title)}</span><span class="m">${esc(snippet)}</span></button>`).join("") || esc(t("search_none"));
+  $("searchResults").querySelectorAll("button").forEach(b => b.onclick = () => openDoc(b.dataset.path));
+};
+for (const [id, format] of [["exportTxt", "txt"], ["exportMd", "md"], ["exportEpub", "epub"]]) {
+  $(id).onclick = async () => {
+    if (!root || !(await leaveDraft())) return;
+    const gen = projGen;
+    $(id).disabled = true;
+    try {
+      const path = await cmd("export_manuscript", { format });
+      if (gen === projGen) $("exportResult").textContent = t("export_done", { path });
+    } finally { $(id).disabled = false; }
+  };
+}
+
+window.addEventListener("keydown", event => {
+  if ($("setup").classList.contains("hidden")) return;
+  if (event.key === "Escape" && lastProjOk) { event.preventDefault(); $("setup").classList.add("hidden"); return; }
+  if (event.key !== "Tab") return;
+  const controls = [...$("setup").querySelectorAll("button,input,select,summary")].filter(el => !el.disabled && el.getClientRects().length);
+  const first = controls[0], last = controls[controls.length - 1];
+  if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last.focus(); }
+  else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first.focus(); }
+});

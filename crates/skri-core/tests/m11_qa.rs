@@ -92,10 +92,10 @@ fn qa01_body_with_leading_newline_is_stable() {
     // порожніх рядків після роздільника
     let raw = "---\ntitle: T\n---\n";
     let out = frontmatter::splice_body(raw, "\n\nТіло.");
-    assert_eq!(out, "---\ntitle: T\n---\nТіло.");
+    assert_eq!(out, "---\ntitle: T\n---\n\n\nТіло.");
     let p = frontmatter::parse(&out);
     assert_eq!(p.meta.get("title").unwrap(), "T");
-    assert_eq!(p.body, "Тіло.");
+    assert_eq!(p.body, "\n\nТіло.");
     // повторне збереження — байт-ідентичний файл
     assert_eq!(frontmatter::splice_body(&out, "\n\nТіло."), out);
 }

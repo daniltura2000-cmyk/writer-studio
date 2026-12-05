@@ -1,9 +1,17 @@
-#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+#![cfg_attr(not(test), windows_subsystem = "windows")]
 
 mod commands;
+use tauri::Emitter;
 
 fn main() {
     tauri::Builder::default()
+        .plugin(tauri_plugin_dialog::init())
+        .on_window_event(|window, event| {
+            if let tauri::WindowEvent::CloseRequested { api, .. } = event {
+                api.prevent_close();
+                let _ = window.emit("editor-close-requested", ());
+            }
+        })
         .invoke_handler(tauri::generate_handler![
             commands::list_directions,
             commands::model_catalog,
@@ -18,6 +26,13 @@ fn main() {
             commands::list_docs,
             commands::read_doc,
             commands::write_doc,
+            commands::save_doc_checked,
+            commands::close_window,
+            commands::export_manuscript,
+            commands::search_manuscript,
+            commands::create_book,
+            commands::list_books,
+            commands::pick_book_folder,
             commands::list_presets,
             commands::init_project,
             commands::release_board,

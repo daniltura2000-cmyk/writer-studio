@@ -28,7 +28,6 @@
 //! `crosspost::inline_html` (escape + bold/italic) + свій блоковий рівень
 //! (заголовки #/##/###, --- → <hr/>, параграфи).
 
-use crate::frontmatter;
 use crate::store::ProjectStore;
 use crate::{Error, Result};
 use rusqlite::params;
@@ -128,7 +127,7 @@ pub fn build(store: &ProjectStore, out_path: &Path, opts: &ScrubOptions) -> Resu
 
     let paths: Vec<String> = {
         let mut stmt = conn.prepare(
-            "SELECT path FROM docs WHERE kind='manuscript' AND path LIKE 'manuscript/%' ORDER BY path",
+            "SELECT path FROM docs WHERE kind='manuscript' ORDER BY path",
         )?;
         let rows = stmt
             .query_map([], |r| r.get(0))?
@@ -156,8 +155,7 @@ pub fn build(store: &ProjectStore, out_path: &Path, opts: &ScrubOptions) -> Resu
     }
     let mut srcs: Vec<ChapterSrc> = Vec::new();
     for (_, rel) in &chapters {
-        let raw = std::fs::read_to_string(store.root.join(rel))?;
-        let parsed = frontmatter::parse(&raw);
+        let parsed = crate::documents::read(&store.root, rel)?;
         srcs.push(ChapterSrc {
             doc_path: rel.clone(),
             meta: parsed.meta,

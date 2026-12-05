@@ -116,6 +116,144 @@ fn ensure_rel_inside_root(rel: &str) -> CmdResult<()> {
     Ok(())
 }
 
+fn document_path(store: &ProjectStore, rel: &str) -> CmdResult<std::path::PathBuf> {
+    ensure_rel_inside_root(rel)?;
+    let root = store.root.canonicalize().map_err(|e| e.to_string())?;
+    let path = store.root.join(rel).canonicalize()
+        .map_err(|e| format!("не вдалося прочитати {rel}: {e}"))?;
+    if !path.starts_with(&root) || !path.is_file() {
+        return Err("відмова: файл має бути всередині проєкту".into());
+    }
+    Ok(path)
+}
+
+/// Exit is deliberately separate from CloseRequested, so the editor can save
+/// or cancel before the native window is destroyed.
+#[tauri::command]
+pub fn close_window(window: tauri::Window) -> CmdResult<()> {
+    window.destroy().map_err(|e| e.to_string())
+}
+
+#[derive(serde::Serialize)]
+pub struct BookDto { pub title: String, pub root: String, pub preset: String }
+
+fn saves_directory() -> CmdResult<std::path::PathBuf> {
+    let exe = std::env::current_exe().map_err(|e| e.to_string())?;
+    Ok(exe.parent().ok_or("Не вдалося знайти папку програми")?.join("saves"))
+}
+
+fn safe_book_name(title: &str) -> String {
+    let name: String = title.chars().take(100).map(|c| {
+        if c.is_control() || matches!(c, '/'|'\\'|':'|'*'|'?'|'"'|'<'|'>'|'|') { '-' } else { c }
+    }).collect();
+    let name = name.trim().trim_matches(['.', ' ']);
+    if name.is_empty() { "Book".into() } else if ["CON","PRN","AUX","NUL","COM1","COM2","COM3","COM4","COM5","COM6","COM7","COM8","COM9","LPT1","LPT2","LPT3","LPT4","LPT5","LPT6","LPT7","LPT8","LPT9"].contains(&name.split('.').next().unwrap_or("").to_uppercase().as_str()) {
+        format!("_{name}")
+    } else { name.to_string() }
+}
+
+fn create_book_at(base: &std::path::Path, title: &str, preset: &str, chapter_title: &str) -> CmdResult<BookDto> {
+    if presets::builtin(preset).is_none() { return Err("Невідомий напрям книги".into()); }
+    std::fs::create_dir_all(base).map_err(|e| format!("Не вдалося створити saves біля програми: {e}"))?;
+    let name = safe_book_name(title);
+    let mut n = 1;
+    let root = loop {
+        let path = base.join(if n == 1 { name.clone() } else { format!("{name} ({n})") });
+        match std::fs::create_dir(&path) {
+            Ok(()) => break path,
+            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => n += 1,
+            Err(e) => return Err(e.to_string()),
+        }
+    };
+    let store = ProjectStore::init(&root, preset, "uk").map_err(|e| e.to_string())?;
+    let mut settings = store.settings().map_err(|e| e.to_string())?;
+    settings["storage"] = "plain-text".into();
+    settings["title"] = (if n == 1 { title.trim().to_string() } else { format!("{} ({n})", title.trim()) }).into();
+    std::fs::write(root.join(".skri/settings.json"), serde_json::to_string_pretty(&settings).map_err(|e| e.to_string())?).map_err(|e| e.to_string())?;
+    for dir in ["manuscript", "bible", "notes"] { let _ = std::fs::remove_dir(root.join(dir)); }
+    new_doc(root.to_string_lossy().into(), chapter_title.into())?;
+    Ok(BookDto { title: settings["title"].as_str().unwrap_or(title).into(), root: root.to_string_lossy().into(), preset: preset.into() })
+}
+
+#[tauri::command(rename_all = "snake_case")]
+pub fn create_book(title: String, preset: String, chapter_title: String) -> CmdResult<BookDto> {
+    create_book_at(&saves_directory()?, &title, &preset, &chapter_title)
+}
+
+#[tauri::command]
+pub fn list_books() -> CmdResult<Vec<BookDto>> {
+    let base = saves_directory()?;
+    if !base.exists() { return Ok(Vec::new()); }
+    let mut books = Vec::new();
+    for entry in std::fs::read_dir(base).map_err(|e| e.to_string())?.flatten() {
+        if let Ok(store) = ProjectStore::open(&entry.path()) {
+            if let Ok(settings) = store.settings() {
+                books.push(BookDto {
+                    title: settings["title"].as_str().unwrap_or(&entry.file_name().to_string_lossy()).to_string(),
+                    root: entry.path().to_string_lossy().into(),
+                    preset: settings["preset"].as_str().unwrap_or("").into(),
+                });
+            }
+        }
+    }
+    books.sort_by(|a,b| a.title.cmp(&b.title));
+    Ok(books)
+}
+
+#[tauri::command]
+pub async fn pick_book_folder(app: tauri::AppHandle) -> CmdResult<Option<String>> {
+    use tauri_plugin_dialog::DialogExt;
+    Ok(app.dialog().file().blocking_pick_folder().and_then(|p| p.into_path().ok()).map(|p| p.to_string_lossy().into()))
+}
+
+/// Export without overwriting previous exports or indexing them as chapters.
+#[tauri::command]
+pub fn export_manuscript(root: String, format: String) -> CmdResult<String> {
+    let store = open(&root)?;
+    let docs = list_docs(root)?;
+    if docs.is_empty() { return Err("Немає глав для експорту.".into()); }
+    if !matches!(format.as_str(), "txt" | "md" | "epub") { return Err("Невідомий формат.".into()); }
+    let dir = store.root.join("exports");
+    std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    let stamp = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH)
+        .map_err(|e| e.to_string())?.as_nanos();
+    let path = dir.join(format!("manuscript-{stamp}.{format}"));
+    if format == "epub" {
+        skri_core::scrub::build(&store, &path, &Default::default()).map_err(|e| e.to_string())?;
+    } else {
+        let mut bodies = Vec::new();
+        for doc in docs {
+            document_path(&store, &doc.path)?;
+            bodies.push(skri_core::documents::read(&store.root, &doc.path).map_err(|e| e.to_string())?.body);
+        }
+        std::fs::write(&path, bodies.join(if format == "txt" { "\n\n" } else { "\n\n---\n\n" })).map_err(|e| e.to_string())?;
+    }
+    Ok(path.to_string_lossy().into_owned())
+}
+
+#[tauri::command]
+pub fn search_manuscript(root: String, query: String) -> CmdResult<Vec<(String, String, String)>> {
+    let store = open(&root)?;
+    store.reindex().map_err(|e| e.to_string())?;
+    if query.trim().is_empty() { return Ok(Vec::new()); }
+    // Quote user input so punctuation is literal, not an FTS query program.
+    let phrase = format!("\"{}\"", query.trim().replace('"', "\"\""));
+    Ok(store.search(&phrase, 50).map_err(|e| e.to_string())?.into_iter()
+        .filter(|(path, _, _)| !path.starts_with("bible/") && !path.starts_with("notes/")).collect())
+}
+
+#[tauri::command(rename_all = "snake_case")]
+pub fn save_doc_checked(root: String, rel: String, body: String, expected_body: String) -> CmdResult<()> {
+    let store = open(&root)?;
+    let rel = rel.replace('\\', "/");
+    let path = document_path(&store, &rel)?;
+    let _ = path;
+    if skri_core::documents::read(&store.root, &rel).map_err(|e| e.to_string())?.body.replace("\r\n", "\n") != expected_body.replace("\r\n", "\n") {
+        return Err("EXTERNAL_CHANGE".into());
+    }
+    write_doc(root, rel, body)
+}
+
 /// Повний конвеєр індексування (те саме, що `skri index`).
 fn full_pipeline(store: &ProjectStore) -> CmdResult<()> {
     store.reindex().map_err(|e| e.to_string())?;
@@ -470,7 +608,7 @@ pub fn list_docs(root: String) -> CmdResult<Vec<DocDto>> {
         .conn()
         .prepare(
             "SELECT path, COALESCE(title,''), COALESCE(word_count,0), COALESCE(mtime,0)
-             FROM docs WHERE kind='manuscript' AND path LIKE 'manuscript/%' ORDER BY path",
+             FROM docs WHERE kind='manuscript' ORDER BY path",
         )
         .map_err(|e| e.to_string())?;
     let rows = stmt
@@ -518,9 +656,8 @@ pub struct DocBody {
 pub fn read_doc(root: String, rel: String) -> CmdResult<DocBody> {
     let store = open(&root)?;
     let rel = rel.replace('\\', "/");
-    let raw = std::fs::read_to_string(store.root.join(&rel))
-        .map_err(|e| format!("не вдалося прочитати {rel}: {e}"))?;
-    let parsed = frontmatter::parse(&raw);
+    document_path(&store, &rel)?;
+    let parsed = skri_core::documents::read(&store.root, &rel).map_err(|e| e.to_string())?;
     let title = parsed
         .meta
         .get("title")
@@ -553,21 +690,44 @@ pub fn read_doc(root: String, rel: String) -> CmdResult<DocBody> {
 pub fn write_doc(root: String, rel: String, body: String) -> CmdResult<()> {
     let store = open(&root)?;
     let rel = rel.replace('\\', "/");
-    ensure_rel_inside_root(&rel)?;
-    let path = store.root.join(&rel);
+    let path = document_path(&store, &rel)?;
     let raw = std::fs::read_to_string(&path)
         .map_err(|e| format!("не вдалося прочитати {rel}: {e}"))?;
     // QA-01: гарантований перенос рядка після закриваючого `---` перед тілом
     // (тіло без початкового порожнього рядка не зливається з роздільником
     // у `---# ...`, що робило файл непарсуваним).
-    let out = frontmatter::splice_body(&raw, &body);
-    std::fs::write(&path, &out).map_err(|e| format!("не вдалося записати {rel}: {e}"))?;
+    let plain = rel.to_lowercase().ends_with(".txt");
+    let out = if plain { body.clone() } else { frontmatter::splice_body(&raw, &body) };
+    if !plain && !frontmatter::title_preserved(&raw, &out) {
+        return Err("Збереження скасовано: пошкоджені службові поля.".into());
+    }
+    // Keep the previous complete file before replacing it. A failed write or
+    // rename leaves the original intact; no truncate-in-place window.
+    let stamp = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH)
+        .map_err(|e| e.to_string())?.as_nanos();
+    let backups = store.root.join(".skri/backups");
+    std::fs::create_dir_all(&backups).map_err(|e| e.to_string())?;
+    let backup = backups.join(format!("{stamp}-{}.md", path.file_stem().unwrap_or_default().to_string_lossy()));
+    std::fs::write(&backup, &raw).map_err(|e| format!("не вдалося зберегти резервну копію: {e}"))?;
+    let temp = path.with_extension(format!("{stamp}.saving"));
+    let result = (|| -> std::io::Result<()> {
+        use std::io::Write;
+        let mut file = std::fs::OpenOptions::new().write(true).create_new(true).open(&temp)?;
+        file.write_all(out.as_bytes())?;
+        file.sync_all()?;
+        drop(file);
+        std::fs::rename(&temp, &path)
+    })();
+    if let Err(e) = result {
+        let _ = std::fs::remove_file(&temp);
+        return Err(format!("не вдалося записати {rel}: {e}"));
+    }
     // Захисний інваріант QA-01: перечитуємо записане — frontmatter має
     // парситися як і раніше (title не загублено). Інакше — відкат і
     // людська помилка замість пошкодженого файла.
     let check = std::fs::read_to_string(&path)
         .map_err(|e| format!("не вдалося перечитати {rel}: {e}"))?;
-    if !frontmatter::title_preserved(&raw, &check) {
+    if !plain && !frontmatter::title_preserved(&raw, &check) {
         let _ = std::fs::write(&path, &raw); // відкат до попереднього стану
         return Err(format!(
             "Збереження скасовано: після запису frontmatter «{rel}» більше не читається (title втрачено). Файл повернуто без змін — перевірте, чи перший рядок тексту глави не зливається з роздільником."
@@ -583,7 +743,8 @@ pub fn write_doc(root: String, rel: String, body: String) -> CmdResult<()> {
 #[tauri::command]
 pub fn new_doc(root: String, title: String) -> CmdResult<String> {
     let store = open(&root)?;
-    let dir = store.root.join("manuscript");
+    let plain = store.settings().map_err(|e| e.to_string())?["storage"] == "plain-text";
+    let dir = if plain { store.root.clone() } else { store.root.join("manuscript") };
     std::fs::create_dir_all(&dir).map_err(|e| format!("не вдалося створити manuscript/: {e}"))?;
     // наступний номер: максимум ведучих цифр наявних імен файлів
     let mut max_n: usize = 0;
@@ -604,16 +765,18 @@ pub fn new_doc(root: String, title: String) -> CmdResult<String> {
         .map(|c| if matches!(c, '/' | '\\' | ':' | '*' | '?' | '"' | '<' | '>' | '|') { '-' } else { c })
         .collect();
     let safe = safe.trim().trim_matches('-').trim().to_string();
+    let ext = if plain { "txt" } else { "md" };
     let fname = if safe.is_empty() {
-        format!("{:03}.md", max_n + 1)
+        format!("{:03}.{ext}", max_n + 1)
     } else {
-        format!("{:03}-{}.md", max_n + 1, safe)
+        format!("{:03}-{}.{ext}", max_n + 1, safe)
     };
-    let rel = format!("manuscript/{fname}");
+    let rel = if plain { fname } else { format!("manuscript/{fname}") };
     let clean_title = title.trim().replace(['\r', '\n'], " ");
-    let body = format!("---\ntitle: {clean_title}\npub_status: draft\n---\n\n# {clean_title}\n\n");
+    let body = if plain { String::new() } else { format!("---\ntitle: {clean_title}\npub_status: draft\n---\n\n# {clean_title}\n\n") };
     std::fs::write(store.root.join(&rel), body)
         .map_err(|e| format!("не вдалося створити {rel}: {e}"))?;
+    if plain { skri_core::documents::update(&store.root, &rel, &[("title", clean_title), ("pub_status", "draft".into())]).map_err(|e| e.to_string())?; }
     store.reindex().map_err(|e| e.to_string())?;
     Ok(rel)
 }
@@ -840,7 +1003,7 @@ pub fn run_checks(root: String) -> CmdResult<CheckReport> {
     let manuscript_docs: usize = store
         .conn()
         .query_row(
-            "SELECT COUNT(*) FROM docs WHERE kind='manuscript' AND path LIKE 'manuscript/%'",
+            "SELECT COUNT(*) FROM docs WHERE kind='manuscript'",
             [],
             |r| r.get::<_, i64>(0),
         )
@@ -866,6 +1029,73 @@ pub fn run_checks(root: String) -> CmdResult<CheckReport> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn portable_books_use_named_folders_and_plain_txt_chapters() {
+        let base = std::path::PathBuf::from(tmp_root("portable-books"));
+        let first = create_book_at(&base, "Моя книга", "novelist-uk", "Глава 1").unwrap();
+        let root = std::path::PathBuf::from(&first.root);
+        assert_eq!(root, base.join("Моя книга"));
+        let docs = list_docs(first.root.clone()).unwrap();
+        assert_eq!(docs[0].path, "001-Глава 1.txt");
+        assert_eq!(docs[0].title, "Глава 1");
+        let text = "\n---\ntitle: Це частина тексту\n---\nМіра має 25 років. Дуже дуже тихо. 👩‍💻\n";
+        save_doc_checked(first.root.clone(), docs[0].path.clone(), text.into(), "".into()).unwrap();
+        assert_eq!(std::fs::read_to_string(root.join(&docs[0].path)).unwrap(), text);
+        assert_eq!(read_doc(first.root.clone(), docs[0].path.clone()).unwrap().body, text);
+        release_set_status(first.root.clone(), docs[0].path.clone(), "scheduled".into(), Some("2026-12-20".into())).unwrap();
+        assert_eq!(std::fs::read_to_string(root.join(&docs[0].path)).unwrap(), text, "publication metadata must never enter the .txt");
+        assert_eq!(read_doc(first.root.clone(), docs[0].path.clone()).unwrap().meta.into_iter().find(|(k,_)| k=="pub_date").unwrap().1, "2026-12-20");
+        assert_eq!(search_manuscript(first.root.clone(), "Міра".into()).unwrap().len(), 1);
+        assert_eq!(release_board(first.root.clone()).unwrap().columns.into_iter().find(|c|c.status=="scheduled").unwrap().chapters.len(), 1);
+        assert!(!run_checks(first.root.clone()).unwrap().alerts.is_empty());
+        assert_eq!(new_doc(first.root.clone(), "Глава 2".into()).unwrap(), "002-Глава 2.txt");
+        assert!(export_manuscript(first.root.clone(), "epub".into()).is_ok());
+        let txt = export_manuscript(first.root.clone(), "txt".into()).unwrap();
+        assert!(std::fs::read_to_string(txt).unwrap().starts_with(text));
+        assert_eq!(list_docs(first.root.clone()).unwrap().len(), 2, "exports must never become chapters");
+        let second = create_book_at(&base, "Моя книга", "webnovelist-uk", "Глава 1").unwrap();
+        assert_eq!(std::path::PathBuf::from(second.root), base.join("Моя книга (2)"));
+        assert_eq!(std::fs::read_to_string(root.join(&docs[0].path)).unwrap(), text);
+        assert_eq!(safe_book_name("../../CON"), "-..-CON");
+        assert_eq!(safe_book_name("CON"), "_CON");
+    }
+    #[test]
+    fn checked_save_keeps_backup_and_rejects_external_edit() {
+        let root = tmp_root("checked-save");
+        let store = ProjectStore::init(std::path::Path::new(&root), "novelist-uk", "uk").unwrap();
+        let rel = new_doc(root.clone(), "Міра".into()).unwrap();
+        let original = std::fs::read_to_string(store.root.join(&rel)).unwrap();
+        let before = read_doc(root.clone(), rel.clone()).unwrap();
+        save_doc_checked(root.clone(), rel.clone(), "\n\nМіра 👩‍💻\n".into(), before.body).unwrap();
+        assert_eq!(read_doc(root.clone(), rel.clone()).unwrap().body, "\n\nМіра 👩‍💻\n");
+        let backup = std::fs::read_dir(store.root.join(".skri/backups")).unwrap().next().unwrap().unwrap().path();
+        assert_eq!(std::fs::read_to_string(backup).unwrap(), original);
+        std::fs::write(store.root.join(&rel), "Зовнішня правка").unwrap();
+        assert_eq!(save_doc_checked(root.clone(), rel.clone(), "overwrite".into(), "Міра".into()).unwrap_err(), "EXTERNAL_CHANGE");
+        assert_eq!(std::fs::read_to_string(store.root.join(&rel)).unwrap(), "Зовнішня правка");
+        assert!(read_doc(root.clone(), "../outside.md".into()).is_err());
+        assert!(init_project(root, "animation-uk".into()).is_err());
+        assert_eq!(store.settings().unwrap()["preset"], "novelist-uk");
+    }
+
+    #[test]
+    fn search_and_exports_use_latest_saved_text_without_service_fields() {
+        let root = tmp_root("export-search");
+        let store = ProjectStore::init(std::path::Path::new(&root), "novelist-uk", "uk").unwrap();
+        let rel = new_doc(root.clone(), "Сцена".into()).unwrap();
+        write_doc(root.clone(), rel.clone(), "Міра шукає море.".into()).unwrap();
+        // No sleeps: two writes in the same filesystem timestamp second.
+        write_doc(root.clone(), rel, "Міра знаходить гори.".into()).unwrap();
+        assert!(search_manuscript(root.clone(), "море".into()).unwrap().is_empty());
+        assert_eq!(search_manuscript(root.clone(), "гори".into()).unwrap().len(), 1);
+        assert!(search_manuscript(root.clone(), "\" OR *".into()).is_ok());
+        let md = export_manuscript(root.clone(), "md".into()).unwrap();
+        assert_eq!(std::fs::read_to_string(md).unwrap(), "Міра знаходить гори.");
+        let epub = export_manuscript(root.clone(), "epub".into()).unwrap();
+        assert!(std::fs::read(epub).unwrap().starts_with(b"PK"));
+        assert_eq!(list_docs(root).unwrap().len(), 1);
+        drop(store);
+    }
     use super::*;
 
     fn tmp_root(tag: &str) -> String {

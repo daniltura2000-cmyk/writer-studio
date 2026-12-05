@@ -40,19 +40,20 @@
   </div>
 
   <!-- ============ ВИБІР/СТВОРЕННЯ ПРОЄКТУ ============ -->
-  <div id="setup" class="overlay hidden">
-    <div class="setup-card">
-      <h2 data-i18n="setup_t"></h2>
-      <div class="sub" data-i18n="setup_sub"></div>
-      <input id="setupRoot" type="text" data-i18n-ph="setup_ph">
-      <label class="fieldline"><span data-i18n="setup_preset"></span>
-        <select id="setupPreset"></select>
-      </label>
-      <div class="row">
-        <button id="setupOpen" class="primary" data-i18n="setup_open"></button>
-        <button id="setupCreate" data-i18n="setup_create"></button>
-      </div>
-      <div id="setupMsg" class="note"></div>
+  <div id="setup" class="overlay hidden" role="dialog" aria-modal="true" aria-label="Books">
+    <div class="setup-card library-card">
+      <div class="library-heading"><div><div class="eyebrow">WRITER STUDIO</div><h2 data-i18n="library_title"></h2></div><select id="libraryLang" aria-label="Language / Мова / Язык"><option value="uk">Українська</option><option value="ru">Русский</option><option value="en">English</option></select><button id="setupClose" class="ghost" data-i18n="close_library"></button></div>
+      <p class="sub" data-i18n="library_hint"></p>
+      <div id="bookList" class="book-grid"></div>
+      <form id="createBookForm" class="new-book-form">
+        <h3 data-i18n="new_book"></h3>
+        <label class="fieldline"><span data-i18n="book_name"></span><input id="bookTitle" type="text" maxlength="100" data-i18n-ph="book_name_ph" autocomplete="off"></label>
+        <label class="fieldline"><span data-i18n="setup_preset"></span><select id="setupPreset"></select></label>
+        <p class="pane-sub" data-i18n="portable_hint"></p>
+        <div class="row"><button id="setupCreate" type="submit" class="primary" data-i18n="create_book"></button><button id="pickBookFolder" type="button" data-i18n="open_folder"></button></div>
+      </form>
+      <details class="advanced-folder"><summary data-i18n="advanced_folder"></summary><div class="row"><input id="setupRoot" type="text" data-i18n-ph="setup_ph"><button id="setupOpen" data-i18n="setup_open"></button></div></details>
+      <div id="setupMsg" class="note" role="status"></div>
     </div>
   </div>
 
@@ -61,9 +62,10 @@
     <div class="head-row">
       <div class="brand"><span class="logo">✒️</span><h1>Writer Studio</h1></div>
       <div class="projbar">
-        <input id="projRoot" type="text" data-i18n-ph="proj_ph">
-        <button id="openProj" class="compact" data-i18n="open"></button>
-        <span id="projState" class="proj-state"></span>
+        <input id="projRoot" type="hidden">
+        <button id="openProj" class="compact" data-i18n="library_title"></button>
+        <span id="bookName" class="book-name"></span>
+        <span id="projState" class="proj-state hidden"></span>
       </div>
       <div class="head-tools">
         <label class="fieldline" style="margin:0">
@@ -105,10 +107,26 @@
             <div class="pane-sub" data-i18n="chapters_sub"></div>
           </div>
           <div class="row">
+            <input id="newDocTitle" type="text" data-i18n-ph="chapter_name_ph" maxlength="100" autocomplete="off">
             <button id="btnNewDoc" class="primary" data-i18n="btn_new_chapter"></button>
             <button id="btnReloadDocs" data-i18n="btn_refresh"></button>
           </div>
           <div id="docList" class="doclist"></div>
+          <form id="searchForm" class="row">
+            <input id="searchQuery" type="search" data-i18n-ph="search_ph" aria-label="Search manuscript">
+            <button type="submit" data-i18n="search_btn"></button>
+          </form>
+          <div id="searchResults" class="doclist" aria-live="polite"></div>
+          <details class="tools">
+            <summary data-i18n="export_title"></summary>
+            <p class="pane-sub" data-i18n="export_hint"></p>
+            <div class="row">
+              <button id="exportTxt">TXT</button>
+              <button id="exportMd">Markdown</button>
+              <button id="exportEpub">EPUB</button>
+            </div>
+            <p id="exportResult" class="note" aria-live="polite"></p>
+          </details>
         </div>
 
         <!-- Персонажі та світ (біблія) -->

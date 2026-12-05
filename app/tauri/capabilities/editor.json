@@ -1,0 +1,6 @@
+{
+  "identifier": "editor-events",
+  "description": "Allow the editor to receive native close requests before saving a draft.",
+  "windows": ["main"],
+  "permissions": ["core:event:allow-listen", "core:event:allow-unlisten"]
+}
