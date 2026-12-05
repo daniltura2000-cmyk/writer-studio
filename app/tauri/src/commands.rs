@@ -28,6 +28,10 @@ pub struct EntityCardDto {
     pub source: String,
     pub docs: Vec<DocHits>,
     pub assertions: Vec<AssertionDto>,
+    /// QA(FQA-17): тіло bible/*.md — нотатки автора для manual-карток.
+    /// Без цього поля форма редагування досьє завжди відкривалась ПУСТОЮ,
+    /// і перше ж збереження спорожняло текст досьє. Для auto-карток порожньо.
+    pub notes: String,
 }
 
 #[derive(serde::Serialize, Clone, Debug)]
@@ -276,10 +280,15 @@ fn existing_dossier_notes(store: &ProjectStore, canonical: &str) -> Option<Strin
         if path.extension().and_then(|e| e.to_str()) != Some("md") {
             continue;
         }
-        let raw = std::fs::read_to_string(&path).ok()?;
+        let raw = match std::fs::read_to_string(&path) {
+            Ok(r) => r,
+            Err(_) => continue, // нечитабельний файл не має переривати пошук
+        };
         let parsed = frontmatter::parse(&raw);
         let name = parsed.meta.get("name").cloned().unwrap_or_default();
-        if name.eq_ignore_ascii_case(canonical) {
+        // Rust to_lowercase замість eq_ignore_ascii_case: інакше кириличні
+        // імена («МІРА» vs «міра») не збігаються — як і узгоджено в add_dossier.
+        if name.to_lowercase() == canonical.to_lowercase() {
             return Some(parsed.body);
         }
     }
@@ -410,26 +419,37 @@ pub fn run_bible(root: String) -> CmdResult<Vec<EntityCardDto>> {
     }
     Ok(cards
         .into_iter()
-        .map(|c| EntityCardDto {
-            entity_id: c.entity_id,
-            entity_type: c.entity_type,
-            canonical: c.canonical,
-            aliases: c.aliases,
-            mention_total: c.mention_total,
-            source: sources
+        .map(|c| {
+            let source = sources
                 .get(&c.entity_id)
                 .cloned()
-                .unwrap_or_else(|| "auto".to_string()),
-            docs: c
-                .docs
-                .into_iter()
-                .map(|(path, mentions)| DocHits { path, mentions })
-                .collect(),
-            assertions: c
-                .assertions
-                .into_iter()
-                .map(|(attribute, value, doc)| AssertionDto { attribute, value, doc })
-                .collect(),
+                .unwrap_or_else(|| "auto".to_string());
+            // QA(FQA-17): manual-картки несуть нотатки автора (тіло bible/*.md),
+            // щоб форма редагування ЗАПОВНЮВАЛА текст досьє, а не спорожняла.
+            let notes = if source == "manual" {
+                existing_dossier_notes(&store, &c.canonical).unwrap_or_default()
+            } else {
+                String::new()
+            };
+            EntityCardDto {
+                entity_id: c.entity_id,
+                entity_type: c.entity_type,
+                canonical: c.canonical,
+                aliases: c.aliases,
+                mention_total: c.mention_total,
+                source,
+                docs: c
+                    .docs
+                    .into_iter()
+                    .map(|(path, mentions)| DocHits { path, mentions })
+                    .collect(),
+                assertions: c
+                    .assertions
+                    .into_iter()
+                    .map(|(attribute, value, doc)| AssertionDto { attribute, value, doc })
+                    .collect(),
+                notes,
+            }
         })
         .collect())
 }
@@ -1348,5 +1368,45 @@ mod tests {
         assert_eq!(mine.len(), 1);
         assert!(mine[0].aliases.contains(&"Мірочка".to_string()), "новий псевдонім у картці");
         assert!(mine[0].aliases.contains(&"Міра Велан".to_string()), "старі не втрачено (union)");
+    }
+
+    /// QA(FQA-17): run_bible віддає нотатки manual-досьє у DTO — форма
+    /// редагування має ЗАПОВНЮВАТИ їх. Раніше notas не передавався ззовні
+    /// і openDossierForm завжди відкривав поле порожнім: редагування картки
+    /// + збереження стирали текст досьє. Auto-картки несуть порожні нотатки.
+    #[test]
+    fn run_bible_exposes_manual_dossier_notes() {
+        let root = tmp_root("notes-expose");
+        let store = ProjectStore::init(std::path::Path::new(&root), "novelist-uk", "uk").expect("init");
+        add_dossier(
+            root.clone(),
+            "Міра".into(),
+            vec!["Міра Велан".into()],
+            "character".into(),
+            "шрам на лівій долоні".into(),
+        )
+        .unwrap();
+        let cards = run_bible(root.clone()).unwrap();
+        let mine: Vec<&EntityCardDto> = cards.iter().filter(|c| c.canonical == "Міра").collect();
+        assert_eq!(mine.len(), 1, "картка досьє має з'явитись у run_bible");
+        assert_eq!(mine[0].source, "manual");
+        assert!(
+            mine[0].notes.contains("шрам на лівій долоні"),
+            "нотатки досьє мусять бути в DTO для передзаповнення форми: {:?}",
+            mine[0].notes
+        );
+        // пошук нотатки чутливий до регістру кириличного імені
+        let notes_ci = existing_dossier_notes(&store, "МІРА");
+        // окрема булева змінна: notes_ci.map(...) пересуває Option<String>,
+        // а формат-рядок assert! його ще боргує
+        let ci_found = notes_ci
+            .as_deref()
+            .map(|n| n.contains("шрам на лівій долоні"))
+            .unwrap_or(false);
+        assert!(ci_found, "інший регістр кирилиці теж має знаходити досьє: {notes_ci:?}");
+        // auto-сутності не мають «приватних» нотаток
+        for c in cards.iter().filter(|c| c.source != "manual") {
+            assert!(c.notes.is_empty(), "auto-картка без нотаток: {:?}", c.canonical);
+        }
     }
 }

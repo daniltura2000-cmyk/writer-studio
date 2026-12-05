@@ -1331,7 +1331,9 @@ function openDossierForm(card) {
   if ([...sel.options].some((o) => o.value === kind)) sel.value = kind;
   else if (KIND_I18N[kind]) sel.value = kind;
   else sel.value = "other";
-  $("dosNotes").value = "";
+  // QA(FQA-17): редагування ручного досьє ЗАПОВНЮЄ наявні нотатки;
+  // раніше форма завжди їх спорожняла, і збереження стирало текст досьє.
+  $("dosNotes").value = card && card.notes != null ? card.notes : "";
   $("dosMsg").textContent = "";
   $("dosMsg").className = "note";
   $("dossierForm").classList.remove("hidden");

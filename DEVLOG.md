@@ -1019,3 +1019,48 @@ FQA-12: dismiss → бейдж 3→2, опції фільтра без ігно�
 FQA-13: напрям ≠ пресет → повідомлення з «(пресет: novelist-uk)», без
   init_project/set_model.
 ```
+
+## 2026-12-05 — FQA-17: нотатки досьє зникали при редагуванні картки (EntityCardDto.notes + заповнення форми)
+
+### Симптом (Codex QA-report 05.12, ряд. 51 — «виправлення не розпочато»)
+Кнопка «✎ Редагувати» існує лише для manual-карток (досьє автора).
+`openDossierForm` передзаповнювала ім'я, псевдоніми і тип, але поле нотаток
+завжди ставила `""` — `EntityCardDto` не мав поля notes, тож бекенд фізично
+не віддавав текст досьє. Наслідок: відредагувати картку і натиснути
+«Зберегти» — і нотатки автора СТИРАЛИся.
+
+### Причина
+- Нотатки лежать як тіло `bible/*.md` (після frontmatter), але `run_bible`
+  будував картки без цього тіла — джерела для поля просто не було.
+- `existing_dossier_notes` (єдине читання нотаток) шукало файл через
+  `eq_ignore_ascii_case`, тож кириличні імена в іншому регістрі не збігалися.
+
+### Виправлення
+- `EntityCardDto.notes: String` — тіло `bible/*.md` для manual-карток,
+  порожньо для auto. Єдиний конструктор DTO (`run_bible`) оновлено.
+- `existing_dossier_notes`: пошук через `to_lowercase()` замість
+  `eq_ignore_ascii_case` (те саме узгоджене правило, що в `add_dossier`);
+  нечитабельний bible-файл тепер `continue`, а не переривання пошуку через `?`.
+- `app.js openDossierForm`: заповнює `card.notes` замість жорсткого `""`,
+  з запасом `!= null` для старих бінарів без цього поля.
+
+### Тести
+```
+cargo test --workspace -- --test-threads=2 → 188 passed, 0 failed
+  (187 попередніх + новий; exit 0; warnings попередні: skri-core translate.rs,
+   m3_acceptance — не звідси)
+node --check app/tauri/ui/app.js → OK
+Новий юніт commands::tests::run_bible_exposes_manual_dossier_notes:
+  нотатки manual-досьє доходять до DTO, інший регістр кирилиці теж знаходить
+  досьє, auto-картки несуть порожні нотатки.
+Наскрізний UI-харнес (vm + мок-енди, код ріжеться З production app.js):
+  %USERPROFILE%\AppData\Local\hermes\cache\scratch\qa\fqa17-dossier-notes.cjs
+  A) редагування manual-картки → нотатки передзаповнені (ім'я/аліаси/тип теж);
+  B) «Зберегти» → add_dossier отримує ті самі нотатки (round-trip: текст не стiрано);
+  C) «+ Досьє» → поле чисте, dosEditing null, заголовок «Нове досьє»;
+  D) картка БЕЗ поля notes (старий бінарі) → порожньо, ані "undefined", ані crash.
+  → passed: true (exit 0)
+Нативний клік-прохід неможливий без схвалення (computer_use: «silence is not
+  consent»), тому замість нього — vm-харнес на production-коді + відкрите вікно
+  debug-збірки (PID 24720) для ручної перевірки людиною.
+```
