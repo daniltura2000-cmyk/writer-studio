@@ -415,4 +415,15 @@
     clearTimeout(linksTimer);
     linksTimer = setTimeout(renderDocLinks, 300);
   });
+
+  /* ================= API для збереженого робочого місця (workspace.js) =====
+     listTabs/setTabs — знімок і відновлення вкладок без повторного
+     відкриття глав (відкриває активну глава після відновлення). */
+  window.chaptersApi = {
+    listTabs: () => openTabs.slice(),
+    setTabs: (paths) => {
+      openTabs = (Array.isArray(paths) ? paths : []).filter((p) => typeof p === "string");
+      renderTabs();
+    },
+  };
 })();

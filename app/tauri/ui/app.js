@@ -1017,7 +1017,9 @@ async function openProject(path, quiet = false) {
   // Три стани двома confirm: «Зберегти» → save і продовжити;
   // «Скинути» → продовжити; «Скасувати» → взагалі не чіпати проєкт.
   // Результат: true = відкрито, false = не проєкт skri, "cancelled" =
-  // користувач відмовився (жодних змін стану, callers НЕ показують помилку).
+  // користувач відмовився (жодних змін стану, callers НЕ показують помилку),
+  // "restored" = відкрито + застосовано збережене робоче місце (callers
+  // НЕ відкривають останню главу повторно).
   if (!quiet && !(await leaveDraft())) return "cancelled";
   const request = ++projectRequest, gen = projGen, chapterRequest = docRequest, revision = editorRevision;
   const info = await cmdq("project_info", { root: path });
@@ -1042,6 +1044,8 @@ async function openProject(path, quiet = false) {
   setProjState(true, s?.preset ?? "");
   $("setup").classList.add("hidden");
   await loadDocs();
+  // пропозиція відновити збережене робоче місце (workspace.js) — не примусово
+  if (typeof window !== "undefined" && window.workspaceApi && await window.workspaceApi.offerRestore()) return "restored";
   return true;
 }
 
@@ -1259,7 +1263,7 @@ let closing = false;
 window.__TAURI__?.event?.listen("editor-close-requested", async () => {
   if (closing) return;
   closing = true;
-  try { if (await leaveDraft()) await cmd("close_window"); }
+  try { if (await leaveDraft()) { if (window.workspaceApi) window.workspaceApi.saveNow(true); await cmd("close_window"); } }
   finally { closing = false; }
 });
 
@@ -1319,6 +1323,7 @@ $("btnSave").onclick = () => saveDoc();
 window.addEventListener("keydown", (e) => {
   if ((e.ctrlKey || e.metaKey) && WriterTools.shortcutKey(e) === "s") {
     e.preventDefault();
+    if (document.activeElement === $("splitEditor")) return; // роздільний редактор зберігає себе через workspace.js
     if (document.activeElement === editor || currentDoc) saveDoc();
   }
 });

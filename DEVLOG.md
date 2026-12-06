@@ -1111,3 +1111,56 @@ node app/tauri/tests/*.test.cjs → 36 passed, 0 failed (24 попередніх
 
 Нативний клік-прохід (tauri dev) лишається за людиною: сценарії — дві вкладки,
 ✎-перейменування, ↓-переупорядкування, «Історія»→«Відновити в копію», `[[ціль]]`-чип.
+
+## 2026-12-07 — 0.5.0: пошук/заміна, split view, збережений workspace, панель інструментів
+
+### Що зроблено
+
+**UI-агент 1 (редактор).** Панель «Знайти і замінити»: поле заміни,
+кнопки «Замінити»/«Замінити всі», перемикачі regex та «враховувати
+регістр», лічильник збігів; заміна йде через protected-шлях редактора
+(чернетки/автозбереження не ламаються). Regex-заміна розкриває $1-групи;
+хибний шаблон → «Шаблон невірний» без виключення.
+
+**Роздільний редактор.** Кнопка «Розділити» — друга колонка у тому самому
+editorBody зі власним вибором глави, власним станом збереження і тими самими
+чернетками; вкладки лишаються для лівої панелі; focus-mode приховує split.
+
+**Збережений workspace.** Ключ `skri.workspace:<root>` (вкладки + активна
+глава + split-стан); автосейв при закритті, пропозиція відновлення при
+відкритті проєкту; нове API `window.chaptersApi` у chapters.js.
+
+**UI-агент 2 (інструменти).** Новий самостійний модуль toolpanel.js/.css
+(кнопка 🧰): 5 вкладок — Переклад (side-by-side, стани draft→mt→human→
+approved, глосарій-порушення, stale-захист), Моделі (каталог задач, локальна
+перша/рекомендована, хмара «ніколи не авто», ручне перевизначення), Репліки
+(bark-таблиця з дубль-детекцією), Змінні (vars-матриця, мертві прапорці і
+сироти), Епізод (cold open, turns≥2, hook, red flags, мют-тест). Власний
+словник uk/ru/en, теми через CSS-змінні.
+
+**Тести:** JS 36 → **52/52** (chapters 13, editor-persistence 14, toolpanel 7,
+workspace 18); cargo 199/0 без змін.
+
+### Передача Codex — стан незавершеного (Rust-бекенд)
+
+Rust-агент зупинено на межі передачі Codex (бекенд-коду не лишилось у tree) — не зроблено:
+1. **Переклад-команди для toolpanel** (UI вже чекає, контракт у toolpanel.js):
+   `translation_segments(root, rel, target_lang) -> Vec<SegmentDto>`
+   (обгортка translate::prepare; SegmentDto {id, doc_path, para_idx,
+   source_text, translated_text, status, violations});
+   `translation_mt(root, rel, src, tgt) -> {translated, violations, errors,
+   segments}` (translate::run_mt + свіжі segments);
+   `translation_set(root, segment_id, text, status)` (draft|mt|human|approved).
+   Реєстрація в main.rs generate_handler! поруч з commands::var_audit.
+2. **LanguageTool client** (grammar UA): сервер http://127.0.0.1:8010/v2
+   (URL у settings.json), недоступний → чесний стан «сервер не налаштований»;
+   Tauri-команда `check_grammar(root, path)`.
+3. **Pen-name Manager**: .skri/pen-names.json + команди list/save.
+4. Recap Generator і Metadata Scrubber УЖЕ Є в ядрі (recap.rs, scrub.rs) і
+   CLI (`skri recap`, `skri scrub build/report [--pen]`) — бракує лише
+   Tauri-оберток, якщо вони потрібні UI.
+5. Нативна перевірка (таби, ✎, ↑/↓, історія, чипи, заміна, split, 🧰) — t9.
+
+Пастки для наступного: кирилиця через to_lowercase(); CRLF у commands.rs/
+main.rs/DEVLOG; LNK1104 при паралельних збірках — повторити; `key=<значення>`
+у лапках колапсує в *** — читати JSON через Python.

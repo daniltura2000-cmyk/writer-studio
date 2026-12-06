@@ -1,0 +1,158 @@
+/* Writer Studio — інструментальна панель (toolpanel.js).
+   Тільки CSS-змінні тем (--surface, --line, --ink, --acc, --ok, --warn, --bad
+   з style.css): dark — дефолт, light — через існуючий [data-theme="light"].
+   Класи не перетинаються з style.css (усі — tp-*). */
+
+#toolpanel {
+  border-top: 1px solid var(--line);
+  background: var(--surface);
+  padding: 10px 14px 14px;
+  max-height: 46vh;
+  overflow-y: auto;
+}
+#toolpanel.hidden { display: none; }
+
+.tp-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-bottom: 8px;
+}
+.tp-title { font-weight: 600; color: var(--ink); }
+.tp-tabs { display: flex; gap: 4px; flex-wrap: wrap; }
+.tp-tab {
+  border: 1px solid var(--line);
+  background: var(--surface-2);
+  color: var(--ink-soft);
+  border-radius: var(--radius-sm);
+  padding: 4px 10px;
+  cursor: pointer;
+  font-size: 0.9em;
+}
+.tp-tab.active {
+  background: var(--acc-bg);
+  border-color: var(--acc);
+  color: var(--ink);
+  font-weight: 600;
+}
+.tp-close { margin-left: auto; }
+
+.tp-pane { display: none; }
+.tp-pane.active { display: block; }
+
+.tp-toolbar { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin: 6px 0; }
+.tp-lang { display: inline-flex; align-items: center; gap: 6px; color: var(--mut); font-size: 0.9em; }
+
+/* --- side-by-side переклад --- */
+.tp-segs { display: flex; flex-direction: column; gap: 10px; margin-top: 8px; }
+.tp-seg {
+  border: 1px solid var(--line-soft);
+  border-radius: var(--radius-sm);
+  background: var(--bg-deep);
+  padding: 8px 10px;
+}
+.tp-seg-head { color: var(--mut); font-size: 0.85em; margin-bottom: 6px; }
+.tp-seg-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+@media (max-width: 900px) { .tp-seg-grid { grid-template-columns: 1fr; } }
+.tp-seg-src {
+  white-space: pre-wrap;
+  color: var(--ink);
+  border-left: 3px solid var(--line);
+  padding-left: 10px;
+  font-size: 0.95em;
+}
+.tp-seg-dst { display: flex; flex-direction: column; gap: 6px; }
+.tp-seg-text {
+  width: 100%;
+  resize: vertical;
+  background: var(--surface);
+  color: var(--ink);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  padding: 6px 8px;
+  font: inherit;
+}
+.tp-seg-meta { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+.tp-status {
+  border-radius: 999px;
+  padding: 2px 10px;
+  font-size: 0.8em;
+  border: 1px solid var(--line);
+  color: var(--ink-soft);
+}
+.tp-status.st-mt { background: var(--tip-bg); border-color: var(--tip); color: var(--tip); }
+.tp-status.st-human { background: var(--warn-bg); border-color: var(--warn); color: var(--warn); }
+.tp-status.st-approved { background: var(--ok-bg); border-color: var(--ok); color: var(--ok); }
+.tp-viol { color: var(--bad); font-size: 0.85em; }
+.tp-status-sel { background: var(--surface-2); color: var(--ink); border: 1px solid var(--line); border-radius: var(--radius-sm); }
+
+/* --- каталог моделей --- */
+.tp-taskbar { display: flex; gap: 6px; flex-wrap: wrap; margin: 8px 0; }
+.tp-task.active { background: var(--acc-bg); border-color: var(--acc); color: var(--ink); font-weight: 600; }
+.tp-opts { display: flex; flex-direction: column; gap: 6px; }
+.tp-opt {
+  display: grid;
+  grid-template-columns: auto auto 1fr;
+  gap: 8px;
+  align-items: baseline;
+  border: 1px solid var(--line-soft);
+  border-radius: var(--radius-sm);
+  padding: 7px 10px;
+  background: var(--bg-deep);
+  cursor: pointer;
+}
+.tp-opt:hover { border-color: var(--acc); }
+.tp-cloud { opacity: 0.92; }
+.tp-badges { display: inline-flex; gap: 4px; flex-wrap: wrap; }
+.tp-badge {
+  border-radius: 999px;
+  padding: 1px 8px;
+  font-size: 0.75em;
+  border: 1px solid var(--line);
+  color: var(--mut);
+  white-space: nowrap;
+}
+.tp-badge.b-rec { background: var(--ok-bg); border-color: var(--ok); color: var(--ok); }
+.tp-badge.b-local { background: var(--acc-bg); border-color: var(--acc); color: var(--ink-soft); }
+.tp-badge.b-cloud { background: var(--warn-bg); border-color: var(--warn); color: var(--warn); }
+.tp-badge.b-never { color: var(--mut); }
+.tp-badge.b-dup { background: var(--bad-bg); border-color: var(--bad); color: var(--bad); }
+.tp-badge.b-red { background: var(--bad-bg); border-color: var(--bad); color: var(--bad); margin-left: 4px; }
+.tp-opt-label { color: var(--ink); }
+.tp-opt-note { grid-column: 3; color: var(--mut); font-size: 0.85em; }
+.tp-saved { color: var(--ok); }
+
+/* --- таблиці (barks/vars/mute) --- */
+.tp-table { width: 100%; border-collapse: collapse; margin-top: 8px; font-size: 0.92em; }
+.tp-table th, .tp-table td {
+  border-bottom: 1px solid var(--line-soft);
+  padding: 5px 8px;
+  text-align: left;
+  color: var(--ink-soft);
+  vertical-align: top;
+}
+.tp-table th { color: var(--mut); font-weight: 600; }
+.tp-table tr.tp-warn td { background: var(--warn-bg); }
+.tp-table tr.tp-dup td:first-child { border-left: 3px solid var(--bad); }
+.tp-table td.warn { color: var(--warn); }
+
+/* --- episode-дашборд --- */
+.tp-ep-out { margin-top: 8px; display: flex; flex-direction: column; gap: 6px; color: var(--ink-soft); }
+.tp-ep-verdict.ok { color: var(--ok); }
+.tp-ep-verdict.warn { color: var(--warn); }
+.tp-ep-marks { display: flex; gap: 8px; flex-wrap: wrap; }
+.tp-mark {
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  padding: 3px 10px;
+  font-size: 0.88em;
+  background: var(--bg-deep);
+}
+.tp-mark.ok { border-color: var(--ok); color: var(--ok); background: var(--ok-bg); }
+.tp-mark.bad { border-color: var(--bad); color: var(--bad); background: var(--bad-bg); }
+.tp-ep-issue.warn { color: var(--warn); }

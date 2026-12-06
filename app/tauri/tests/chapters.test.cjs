@@ -378,3 +378,23 @@ test('список глав рендерить кнопки перейменув
   assert.ok(!/data-move-path="001\.txt" data-move-dir="1" disabled/.test(html));
   assert.ok(!/data-move-path="002\.txt" data-move-dir="-1" disabled/.test(html));
 });
+/* ================= API ВКЛАДОК (збережене робоче місце) ================= */
+
+test('chaptersApi знімає і відновлює вклад для збереженого робочого місця', () => {
+  const h = harness();
+  const api = h.context.window.chaptersApi;
+  assert.equal(api.listTabs().join(','), '');
+  h.context.currentDoc = { path: 'a.txt', title: 'Alpha' };
+  h.fireDoc();
+  h.context.currentDoc = { path: 'b.txt', title: 'Beta' };
+  h.fireDoc();
+  assert.equal(api.listTabs().join(','), 'a.txt,b.txt');
+  // відновлення: не-рядки відфільтровані, невідома глава показується іменем файлу
+  api.setTabs(['b.txt', 'ghost.txt', 42]);
+  const bar = h.$('docTabs');
+  assert.equal(bar.children.length, 2);
+  assert.equal(bar.children[0].querySelector('.doctab-label').textContent, 'Beta');
+  assert.equal(bar.classList.contains('hidden'), false);
+  api.setTabs([]);
+  assert.equal(bar.classList.contains('hidden'), true);
+});

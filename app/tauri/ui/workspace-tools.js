@@ -27,11 +27,16 @@
       .sort((a, b) => b.score - a.score || a.index - b.index).map(row => row.entry);
   }
 
-  function findMatches(body, query, matchCase = false) {
-    if (!query) return [];
-    const literal = query.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-    const pattern = new RegExp(literal, matchCase ? 'gu' : 'giu');
-    return Array.from(body.matchAll(pattern), match => ({start: match.index, end: match.index + match[0].length}));
+  function findPattern(query, matchCase = false, regex = false) {
+    if (!query) return null;
+    const source = regex ? String(query) : String(query).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    try { return new RegExp(source, matchCase ? 'gu' : 'giu'); } catch { return null; } // хибний regex — без збігів
+  }
+
+  function findMatches(body, query, matchCase = false, regex = false) {
+    const pattern = findPattern(query, matchCase, regex);
+    if (!pattern) return [];
+    return Array.from(body.matchAll(pattern), match => ({start: match.index, end: match.index + match[0].length, text: match[0]}));
   }
 
   function shortcutKey(event) {
@@ -43,7 +48,7 @@
     return ({'щ':'o', 'з':'p', 'а':'f', 'ы':'s', 'і':'s'})[key] || key;
   }
 
-  const tools = {fuzzyScore, rankEntries, findMatches, shortcutKey};
+  const tools = {fuzzyScore, rankEntries, findPattern, findMatches, shortcutKey};
   if (typeof module !== 'undefined' && module.exports) module.exports = tools;
   else host.WriterTools = tools;
 })(globalThis);

@@ -182,10 +182,10 @@ test('typing and autosaving while a chapter loads cannot restore a stale read', 
   assert.equal(h.element('editor').value,'new saved text');
 });
 
-function projectHarness() {
+function projectHarness(extra = {}) {
   const waiting=new Map();
   const elements=new Map();
-  const context=vm.createContext({
+  const context=vm.createContext(Object.assign({
     leaveDraft:async()=>true,
     cmdq:(_name,{root})=>new Promise(resolve=>waiting.set(root,resolve)),
     localStorage:{setItem(){}},
@@ -194,7 +194,7 @@ function projectHarness() {
       if(!elements.has(id)) elements.set(id,{value:'',textContent:'',classList:{add(){}}});
       return elements.get(id);
     },
-  });
+  },extra));
   vm.runInContext(`let root='original',projGen=1,docRequest=0,projectRequest=0,editorRevision=0,dirty=false;`,context);
   const start=source.indexOf('async function openProject(');
   vm.runInContext(source.slice(start,source.indexOf('\n$("openProj")',start)),context);
@@ -222,4 +222,19 @@ test('the last requested book wins when project responses arrive out of order',a
   h.waiting.get('newer')({ok:{title:'Newer'}});
   assert.equal(await newer,true);
   assert.equal(h.read('root'),'newer');
+});
+
+test('openProject offers the saved workspace and reports "restored" when applied',async()=>{
+  const applied=projectHarness({window:{workspaceApi:{offerRestore:async()=>true}}});
+  const pending=applied.read(`openProject('other')`);
+  await new Promise(setImmediate);
+  applied.waiting.get('other')({ok:{title:'Other'}});
+  assert.equal(await pending,'restored');
+  assert.equal(applied.read('root'),'other');
+  // відмова від пропозиції — звичайний результат true (callers відкривають останню главу)
+  const declined=projectHarness({window:{workspaceApi:{offerRestore:async()=>false}}});
+  const pending2=declined.read(`openProject('other')`);
+  await new Promise(setImmediate);
+  declined.waiting.get('other')({ok:{title:'Other'}});
+  assert.equal(await pending2,true);
 });
