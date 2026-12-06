@@ -13,6 +13,31 @@ fn main() {
             }
         }))
         .plugin(tauri_plugin_dialog::init())
+        .setup(|app| {
+            // WebView2 consumes Ctrl+F/P before DOM keydown. Disable browser
+            // accelerators so our find/palette shortcuts reach the editor;
+            // movement, selection, copy/paste and undo remain native.
+            #[cfg(windows)]
+            if let Some(window) = app.get_webview_window("main") {
+                window.with_webview(|webview| {
+                    use webview2_com::Microsoft::Web::WebView2::Win32::ICoreWebView2Settings3;
+                    use windows_core::Interface;
+                    let configure = || -> windows_core::Result<()> {
+                        // SAFETY: with_webview runs on the WebView2 UI thread;
+                        // controller/settings handles are live for this call.
+                        unsafe {
+                            let settings = webview.controller().CoreWebView2()?.Settings()?;
+                            settings.cast::<ICoreWebView2Settings3>()?
+                                .SetAreBrowserAcceleratorKeysEnabled(false)
+                        }
+                    };
+                    if let Err(error) = configure() {
+                        eprintln!("Could not configure editor shortcuts: {error}");
+                    }
+                })?;
+            }
+            Ok(())
+        })
         .on_window_event(|window, event| {
             if let tauri::WindowEvent::CloseRequested { api, .. } = event {
                 api.prevent_close();

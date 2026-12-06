@@ -115,6 +115,7 @@ function restoreHarness(draft, diskBody, accept = true) {
     scheduleAutosave: () => scheduled++,
     renderDocMeta() {}, updateCounts() {},
     document: {querySelectorAll: () => []},
+    window: {dispatchEvent() {}}, Event: class {constructor(type) {this.type=type;}},
     editor: element('editor'),
   });
   vm.runInContext(`let root='book',projGen=1,docRequest=0,editorRevision=0,currentDoc=null,dirty=false,recoveryConflict=false;`,context);

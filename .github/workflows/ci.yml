@@ -17,5 +17,7 @@ jobs:
       - uses: Swatinem/rust-cache@v2
       - run: cargo test --workspace --locked -- --test-threads=2
       - run: node --check app/tauri/ui/app.js
+      - run: node --check app/tauri/ui/workspace.js
+      - run: node --check app/tauri/ui/workspace-tools.js
       - run: node --test app/tauri/tests/*.test.cjs
       - run: cargo build --release --locked -p skri-tauri

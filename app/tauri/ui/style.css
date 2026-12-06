@@ -502,6 +502,26 @@ details.tech summary { cursor: pointer; color: var(--mut); font-size: 13px; min-
 
 /* ================= ДРІБНЕ ================= */
 .hidden { display: none !important; }
+
+/* Keyboard workspace */
+.workspace-palette { width:min(640px,90vw); background:var(--surface); border:1px solid var(--line); border-radius:16px; box-shadow:var(--shadow); padding:20px; }
+.workspace-heading { display:flex; align-items:center; justify-content:space-between; gap:16px; margin-bottom:16px; }
+#workspaceQuery { width:100%; padding:12px 14px; font:inherit; color:var(--ink); background:var(--bg); border:1px solid var(--line); border-radius:var(--radius-sm); }
+#workspaceResults { max-height:45vh; overflow:auto; margin-top:12px; }
+.workspace-result { display:flex; flex-direction:column; gap:2px; padding:10px 12px; margin:3px 0; border-radius:var(--radius-sm); cursor:pointer; overflow-wrap:anywhere; }
+.workspace-result[aria-selected="true"] { background:var(--acc-bg); outline:1px solid var(--acc); outline-offset:-1px; }
+.workspace-result:hover { background:var(--surface-2); }
+.workspace-result small,.workspace-keys,.workspace-empty { color:var(--mut); font-size:13px; }
+.workspace-keys { border-top:1px solid var(--line-soft); padding-top:12px; margin-top:12px; }
+.workspace-empty { padding:16px; }
+.chapter-find { display:flex; align-items:center; gap:8px; flex-wrap:wrap; padding:8px 16px; border-bottom:1px solid var(--line); background:var(--surface-2); }
+.chapter-find > input { flex:1; min-width:140px; padding:8px; font:inherit; border:1px solid var(--line); border-radius:var(--radius-sm); background:var(--bg); color:var(--ink); }
+.chapter-find label { display:flex; align-items:center; gap:6px; font-size:13px; }
+#chapterFindCount { min-width:55px; font-size:13px; color:var(--mut); }
+.chapter-find button { min-height:32px; padding:2px 10px; }
+body.focus-mode > header,body.focus-mode > nav,body.focus-mode #side { display:none; }
+body.focus-mode #editor { padding-left:max(40px,calc((100% - 78ch)/2)); padding-right:max(40px,calc((100% - 78ch)/2)); }
+#editorHead { flex-wrap:wrap; gap:8px; }
 .spacer { flex: 1; }
 .warn { color: var(--bad); font-size: 13px; }
 .okline { color: var(--ok); font-size: 13px; }

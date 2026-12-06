@@ -12,7 +12,7 @@ use crate::glossary;
 use crate::models;
 use crate::store::ProjectStore;
 use crate::{Error, Result};
-use rusqlite::{params, OptionalExtension};
+use rusqlite::params;
 
 /// Статус сегмента перекладу.
 pub const STATUS_DRAFT: &str = "draft";
@@ -319,7 +319,8 @@ mod tests {
 
     #[test]
     fn prompt_includes_glossary_block() {
-        let (root, store) = tmpstore("prompt");
+        // _root тримає guard часного каталогу до кінця тесту
+        let (_root, store) = tmpstore("prompt");
         glossary::upsert(&store, &glossary::GlossaryEntry {
             id: 0, term: "Тиша".into(), source_lang: "uk".into(), target_lang: "en".into(),
             canonical_translation: "the Hush".into(), rule: "translate".into(),
@@ -343,7 +344,7 @@ mod tests {
 
     #[test]
     fn glossary_violation_blocks_approval_status() {
-        let (root, store) = tmpstore("viol");
+        let (_root, store) = tmpstore("viol");
         glossary::upsert(&store, &glossary::GlossaryEntry {
             id: 0, term: "Кальдрін".into(), source_lang: "uk".into(), target_lang: "en".into(),
             canonical_translation: "Kaldrin".into(), rule: "translate".into(),

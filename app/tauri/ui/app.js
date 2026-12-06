@@ -803,6 +803,7 @@ function applyI18n() {
   fillPresets().then(() => selectSetupPreset(selectedPreset));
   if (!$("setup").classList.contains("hidden")) refreshLibrary();
   renderWizardCards();
+  window.dispatchEvent(new Event("writer-language-changed"));
 }
 
 // --- перемикач мови (шапка) ---
@@ -1001,6 +1002,7 @@ function resetProjectState() {
   $("varsOut").innerHTML = "";
   $("barksOut").innerHTML = "";
   $("epOut").innerHTML = "";
+  window.dispatchEvent(new Event("writer-document-changed"));
 }
 
 async function openProject(path, quiet = false) {
@@ -1197,6 +1199,7 @@ async function openDoc(path) {
   $("editorEmpty").classList.add("hidden");
   updateCounts();
   document.querySelectorAll(".doc").forEach((b) => b.classList.toggle("sel", b.dataset.path === path));
+  window.dispatchEvent(new Event("writer-document-changed"));
   return d; // FQA-11: викликати може перевірити, що редактор справді завантажено
 }
 
@@ -1299,7 +1302,7 @@ $("btnSave").onclick = () => saveDoc();
 
 // Ctrl+S — збереження (глобально, перехоплюємо браузерний діалог)
 window.addEventListener("keydown", (e) => {
-  if ((e.ctrlKey || e.metaKey) && (e.key === "s" || e.key === "S")) {
+  if ((e.ctrlKey || e.metaKey) && WriterTools.shortcutKey(e) === "s") {
     e.preventDefault();
     if (document.activeElement === editor || currentDoc) saveDoc();
   }

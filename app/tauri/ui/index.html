@@ -68,6 +68,8 @@
         <span id="projState" class="proj-state hidden"></span>
       </div>
       <div class="head-tools">
+        <button id="quickOpen" class="compact" data-workspace-text="quick_open" title="Ctrl+O"></button>
+        <button id="commandPalette" class="compact" data-workspace-text="commands" title="Ctrl+P"></button>
         <label class="fieldline" style="margin:0">
           <select id="langSel" title="Language / Мова / Язык" aria-label="Language">
             <option value="uk">Українська</option>
@@ -214,6 +216,17 @@
         <div id="editorHead">
           <span id="docTitle"></span>
           <span id="docMeta" class="note"></span>
+          <span class="spacer"></span>
+          <button id="openChapterFind" class="compact" data-workspace-text="find" title="Ctrl+F"></button>
+          <button id="focusMode" class="compact" aria-pressed="false" title="Ctrl+Shift+F11"></button>
+        </div>
+        <div id="chapterFind" class="chapter-find hidden" role="search">
+          <input id="chapterFindQuery" type="search" data-workspace-label="find">
+          <label><input id="chapterFindCase" type="checkbox"><span data-workspace-text="match_case"></span></label>
+          <span id="chapterFindCount" role="status" aria-live="polite"></span>
+          <button id="chapterFindPrevious" data-workspace-label="previous">↑</button>
+          <button id="chapterFindNext" data-workspace-label="next">↓</button>
+          <button id="chapterFindClose" data-workspace-label="close">×</button>
         </div>
         <div id="editorEmpty">
           <div class="big">📖</div>
@@ -259,6 +272,16 @@
     </section>
   </main>
 
+  <div id="workspacePalette" class="overlay hidden" role="dialog" aria-modal="true" aria-labelledby="workspaceTitle">
+    <div class="workspace-palette">
+      <div class="workspace-heading"><h2 id="workspaceTitle"></h2><button id="workspaceClose" data-workspace-label="close">×</button></div>
+      <input id="workspaceQuery" type="text" role="combobox" aria-autocomplete="list" aria-expanded="true" aria-controls="workspaceResults" aria-labelledby="workspaceTitle" autocomplete="off">
+      <div id="workspaceResults" role="listbox" aria-labelledby="workspaceTitle"></div>
+      <p class="workspace-keys" data-workspace-text="keys"></p>
+    </div>
+  </div>
+  <script src="workspace-tools.js"></script>
   <script src="app.js"></script>
+  <script src="workspace.js"></script>
 </body>
 </html>

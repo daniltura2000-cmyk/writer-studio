@@ -1,7 +1,7 @@
 //! Acceptance-тести M3: barks, аудитор змінних, text-first граф наративу,
 //! валідатор анімаційного епізоду, мют-тест, правила Show Bible.
 
-use skri_core::{animation, narrative, ProjectStore};
+use skri_core::{animation, narrative};
 
 #[test]
 fn barks_first_class_with_duplicate_detection() {
