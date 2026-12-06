@@ -1074,6 +1074,656 @@ pub fn run_checks(root: String) -> CmdResult<CheckReport> {
     })
 }
 
+// --- Фічі 0.4.0: історія версій, перейменування, порядок глав, зворотні посилання ---
+
+#[derive(serde::Serialize, Clone, Debug)]
+pub struct VersionDto {
+    /// мітка резервної копії (наносекунди від epoch, числом рядком:
+    /// JS-number втрачає точність понад 2^53, тож віддаємо рядком)
+    pub stamp: String,
+    /// ім'я файла резервної копії в .skri/backups
+    pub file: String,
+    /// розмір у байтах
+    pub size: u64,
+}
+
+#[derive(serde::Serialize, Clone, Debug)]
+pub struct BacklinkDto {
+    /// rel-шлях документа, що містить посилання
+    pub from: String,
+    /// назва того документа (для показу)
+    pub title: String,
+    /// текст навколо посилання (пробіли стиснуті; «…» позначає обрізання)
+    pub snippet: String,
+    /// true, коли кілька документів носять ту саму цільову назву
+    pub ambiguous: bool,
+}
+
+/// Перелічити всі md/txt-документи рекурсивно (rel-шляхи через '/',
+/// відсортовані). Ті самі пропуски, що в reindex: .skri, .git, exports.
+fn walk_docs(root: &std::path::Path) -> Vec<String> {
+    fn walk(dir: &std::path::Path, root: &std::path::Path, out: &mut Vec<String>) {
+        let rd = match std::fs::read_dir(dir) {
+            Ok(rd) => rd,
+            Err(_) => return,
+        };
+        for entry in rd.flatten() {
+            let path = entry.path();
+            let name = entry.file_name().to_string_lossy().to_string();
+            if path.is_dir() {
+                if matches!(name.as_str(), ".skri" | ".git" | "exports") {
+                    continue;
+                }
+                walk(&path, root, out);
+            } else if matches!(
+                path.extension().and_then(|e| e.to_str()),
+                Some("md") | Some("txt")
+            ) {
+                if let Ok(rel) = path.strip_prefix(root) {
+                    out.push(rel.to_string_lossy().replace('\\', "/"));
+                }
+            }
+        }
+    }
+    let mut out = Vec::new();
+    walk(root, root, &mut out);
+    out.sort();
+    out
+}
+
+/// Відображувана назва документа: title у frontmatter (або name досьє),
+/// інакше stem файла — той самий фолбек, що в list_docs/read_doc.
+fn doc_display_title(root: &std::path::Path, rel: &str) -> String {
+    let stem = rel
+        .rsplit('/')
+        .next()
+        .unwrap_or(rel)
+        .trim_end_matches(".md")
+        .trim_end_matches(".txt")
+        .to_string();
+    let parsed = skri_core::documents::read(root, rel);
+    parsed
+        .ok()
+        .and_then(|p| {
+            p.meta
+                .get("title")
+                .cloned()
+                .or_else(|| p.meta.get("name").cloned())
+        })
+        .filter(|t| !t.trim().is_empty())
+        .unwrap_or(stem)
+}
+
+/// Офсети внутрішнього тексту всіх wiki-посилань [[…]] у тексті:
+/// (початок цілі, кінець цілі). пошук іде до першого «]]», як в Obsidian.
+fn find_wiki_links(text: &str) -> Vec<(usize, usize)> {
+    let mut out = Vec::new();
+    let mut search_from = 0;
+    while let Some(rel) = text[search_from..].find("[[") {
+        let open = search_from + rel;
+        if let Some(close) = text[open + 2..].find("]]") {
+            out.push((open + 2, open + 2 + close));
+            search_from = open + 2 + close + 2;
+        } else {
+            break;
+        }
+    }
+    out
+}
+
+/// Безпечний stem файла з назви — та сама санітизація, що в new_doc.
+fn safe_stem(title: &str) -> String {
+    let s: String = title
+        .replace(['\r', '\n'], " ")
+        .chars()
+        .map(|c| {
+            if matches!(c, '/' | '\\' | ':' | '*' | '?' | '"' | '<' | '>' | '|') {
+                '-'
+            } else {
+                c
+            }
+        })
+        .collect();
+    s.trim().trim_matches('-').trim().to_string()
+}
+
+/// ("001", "назва") для stem-подібних "001-назва"; інакше ("", stem).
+fn split_stem(stem: &str) -> (&str, &str) {
+    let digits_len = stem.chars().take_while(|c| c.is_ascii_digit()).count();
+    if digits_len == 0 {
+        ("", stem)
+    } else {
+        let rest = &stem[digits_len..];
+        let digits = &stem[..digits_len];
+        (digits, rest.strip_prefix('-').unwrap_or(rest))
+    }
+}
+
+/// Замінити ПЕРШИЙ заголовок тіла, що дорівнює old_title (регістр не
+/// важливий, з trim), на new_title. Решта рядків — байт-в-байт.
+fn update_first_heading(body: &str, old_title: &str, new_title: &str) -> String {
+    let old_lower = old_title.trim().to_lowercase();
+    if old_lower.is_empty() {
+        return body.to_string();
+    }
+    let lines: Vec<&str> = body.split('\n').collect();
+    for (i, line) in lines.iter().enumerate() {
+        let bare = line.trim_end_matches('\r');
+        let trimmed = bare.trim_start();
+        let hashes = trimmed.len() - trimmed.trim_start_matches('#').len();
+        if hashes == 0 {
+            continue;
+        }
+        let text = trimmed[hashes..].trim();
+        if text.to_lowercase() != old_lower {
+            continue;
+        }
+        let cr = if line.ends_with('\r') { "\r" } else { "" };
+        let new_line = format!("{} {new_title}{cr}", "#".repeat(hashes));
+        let mut out = String::with_capacity(body.len());
+        for (j, l) in lines.iter().enumerate() {
+            out.push_str(if j == i { &new_line } else { l });
+            if j + 1 < lines.len() {
+                out.push('\n');
+            }
+        }
+        return out;
+    }
+    body.to_string()
+}
+
+/// Замінити/додати рядок `title:` у frontmatter; решта header-блоку
+/// зберігається байт-в-байт (включно з іншими ключами й переносами).
+fn replace_frontmatter_title(raw: &str, title: &str) -> String {
+    let parsed = frontmatter::parse(raw);
+    if parsed.body_start == 0 {
+        // frontmatter немає — створити з одним title
+        return format!("---\ntitle: {title}\n---\n\n{raw}");
+    }
+    let (header, body) = raw.split_at(parsed.body_start);
+    let lines: Vec<&str> = header.split('\n').collect();
+    let has_title = lines
+        .iter()
+        .any(|l| l.trim_end_matches('\r').trim().to_lowercase().starts_with("title:"));
+    let mut out = String::with_capacity(raw.len() + title.len());
+    let mut inserted = false;
+    for (i, line) in lines.iter().enumerate() {
+        let cr = if line.ends_with('\r') { "\r" } else { "" };
+        let is_title_line = line
+            .trim_end_matches('\r')
+            .trim()
+            .to_lowercase()
+            .starts_with("title:");
+        if !inserted && is_title_line {
+            out.push_str(&format!("title: {title}{cr}"));
+            inserted = true;
+        } else {
+            out.push_str(line);
+            if !inserted && !has_title && i == 0 {
+                out.push('\n');
+                out.push_str(&format!("title: {title}{cr}"));
+                inserted = true;
+            }
+        }
+        if i + 1 < lines.len() {
+            out.push('\n');
+        }
+    }
+    out.push_str(body);
+    out
+}
+
+/// Перенести ключі метаданих .skri/documents.json (txt-глави тримають
+/// метадані за rel-шляхом — перейменування/перестановка мусить рухати запис).
+fn rename_documents_keys(
+    root: &std::path::Path,
+    moves: &[(String, String)],
+) -> CmdResult<()> {
+    let path = root.join(".skri/documents.json");
+    if !path.exists() {
+        return Ok(());
+    }
+    let raw =
+        std::fs::read_to_string(&path).map_err(|e| format!("не вдалося прочитати documents.json: {e}"))?;
+    let mut all: serde_json::Map<String, serde_json::Value> =
+        serde_json::from_str(&raw).map_err(|e| format!("пошкоджений documents.json: {e}"))?;
+    let mut changed = false;
+    for (from, to) in moves {
+        if let Some(value) = all.remove(from.as_str()) {
+            all.insert(to.clone(), value);
+            changed = true;
+        }
+    }
+    if changed {
+        let temp = path.with_extension("json.saving");
+        let pretty = serde_json::to_string_pretty(&all)
+            .map_err(|e| format!("пошкоджений documents.json: {e}"))?;
+        std::fs::write(&temp, pretty)
+            .map_err(|e| format!("не вдалося записати documents.json: {e}"))?;
+        std::fs::rename(temp, path).map_err(|e| format!("не вдалося закрити documents.json: {e}"))?;
+    }
+    Ok(())
+}
+
+/// У всіх документах, крім skip_rel, замінити wiki-посилання [[стара
+/// назва]] → [[new_title]] (цілі порівнюються після trim і to_lowercase;
+/// аліас «[[стара|підпис]]» зберігається). Рядок, що не змінився, не
+/// переписується — переноски CRLF лишаються недоторканими.
+fn update_wiki_links(
+    root: &std::path::Path,
+    old_keys: &[String],
+    new_title: &str,
+    skip_rel: &str,
+) -> CmdResult<()> {
+    let old_lower: Vec<String> = old_keys.iter().map(|k| k.to_lowercase()).collect();
+    for rel in walk_docs(root) {
+        if rel == skip_rel {
+            continue;
+        }
+        let abs = root.join(&rel);
+        let raw = match std::fs::read_to_string(&abs) {
+            Ok(x) => x,
+            Err(_) => continue,
+        };
+        let links = find_wiki_links(&raw);
+        let mut out = String::with_capacity(raw.len());
+        let mut last = 0;
+        let mut changed = false;
+        for (s, e) in links {
+            let inner = &raw[s..e];
+            let target = inner.split('|').next().unwrap_or(inner).trim();
+            if !old_lower.iter().any(|k| *k == target.to_lowercase()) {
+                continue;
+            }
+            out.push_str(&raw[last..s]);
+            let new_inner = match inner.split_once('|') {
+                Some((_, alias)) => format!("{new_title}|{alias}"),
+                None => new_title.to_string(),
+            };
+            out.push_str(&format!("[[{new_inner}]]"));
+            last = e + 2;
+            changed = true;
+        }
+        if changed {
+            out.push_str(&raw[last..]);
+            std::fs::write(&abs, &out)
+                .map_err(|e| format!("не вдалося оновити посилання у {rel}: {e}"))?;
+        }
+    }
+    Ok(())
+}
+
+/// Сніпет навколо посилання: до ~80 знаків з кожного боку, пробіли
+/// стиснуті в одинарні; «…» позначає обрізаний край.
+fn snippet_around(text: &str, s: usize, e: usize) -> String {
+    let mut start = s.saturating_sub(80);
+    while start < s && !text.is_char_boundary(start) {
+        start += 1;
+    }
+    let mut end = (e + 80).min(text.len());
+    while end > e && !text.is_char_boundary(end) {
+        end -= 1;
+    }
+    let mut snip: String = text[start..end].split_whitespace().collect::<Vec<_>>().join(" ");
+    if start > 0 {
+        snip = format!("… {snip}");
+    }
+    if end < text.len() {
+        snip = format!("{snip} …");
+    }
+    snip
+}
+
+/// Історія версій глави: резервні копії .skri/backups, які write_doc
+/// створює як «{stamp}-{stem}.md» перед заміною файла. Найновіші — перші.
+/// Копії досьє («dossier-{stamp}-…») навмисне не рахуються: у них
+/// префікс не числовий.
+#[tauri::command(rename_all = "snake_case")]
+pub fn list_versions(root: String, path: String) -> CmdResult<Vec<VersionDto>> {
+    let store = open(&root)?;
+    let rel = path.replace('\\', "/");
+    let doc = document_path(&store, &rel)?;
+    let stem = doc
+        .file_stem()
+        .map(|s| s.to_string_lossy().to_string())
+        .unwrap_or_default();
+    let suffix = format!("-{stem}.md");
+    let mut out = Vec::new();
+    if let Ok(rd) = std::fs::read_dir(store.root.join(".skri/backups")) {
+        for entry in rd.flatten() {
+            let name = entry.file_name().to_string_lossy().to_string();
+            let Some(prefix) = name.strip_suffix(&suffix) else { continue };
+            if prefix.is_empty() || !prefix.chars().all(|c| c.is_ascii_digit()) {
+                continue;
+            }
+            let size = entry.metadata().map(|m| m.len()).unwrap_or(0);
+            out.push(VersionDto {
+                stamp: prefix.to_string(),
+                file: name,
+                size,
+            });
+        }
+    }
+    out.sort_by(|a, b| {
+        b.stamp
+            .parse::<u128>()
+            .unwrap_or(0)
+            .cmp(&a.stamp.parse::<u128>().unwrap_or(0))
+            .then_with(|| a.file.cmp(&b.file))
+    });
+    Ok(out)
+}
+
+/// Відновити версію В КОПІЮ поруч з оригіналом (поточний файл не
+/// перезаписується): «{stem} (версія {stamp}).{ext}», колізії — лічильником.
+/// Повертає rel-шлях нової копії; копія одразу потрапляє в індекс.
+#[tauri::command(rename_all = "snake_case")]
+pub fn restore_version(root: String, path: String, file: String) -> CmdResult<String> {
+    let store = open(&root)?;
+    let rel = path.replace('\\', "/");
+    let doc = document_path(&store, &rel)?;
+    ensure_rel_inside_root(&file)?;
+    let backup = store.root.join(".skri/backups").join(&file);
+    if !backup.is_file() {
+        return Err(format!("версію «{file}» не знайдено серед резервних копій"));
+    }
+    let data = std::fs::read(&backup)
+        .map_err(|e| format!("не вдалося прочитати резервну копію {file}: {e}"))?;
+    let stem = doc
+        .file_stem()
+        .map(|s| s.to_string_lossy().to_string())
+        .unwrap_or_default();
+    let ext = doc
+        .extension()
+        .and_then(|e| e.to_str())
+        .unwrap_or("md")
+        .to_string();
+    let parent = doc
+        .parent()
+        .ok_or_else(|| "не вдалося визначити папку глави".to_string())?;
+    let label: String = file.chars().take_while(|c| c.is_ascii_digit()).collect();
+    let label = if label.is_empty() {
+        file.trim_end_matches(".md").to_string()
+    } else {
+        label
+    };
+    let mut candidate = parent.join(format!("{stem} (версія {label}).{ext}"));
+    let mut n = 2;
+    while candidate.exists() {
+        candidate = parent.join(format!("{stem} (версія {label}) ({n}).{ext}"));
+        n += 1;
+    }
+    std::fs::write(&candidate, &data)
+        .map_err(|e| format!("не вдалося створити копію версії: {e}"))?;
+    let root_can = store.root.canonicalize().map_err(|e| e.to_string())?;
+    let cand_can = candidate.canonicalize().map_err(|e| e.to_string())?;
+    let new_rel = cand_can
+        .strip_prefix(&root_can)
+        .map_err(|_| "копія версії опинилася поза проєктом".to_string())?
+        .to_string_lossy()
+        .replace('\\', "/");
+    store.reindex().map_err(|e| e.to_string())?;
+    Ok(new_rel)
+}
+
+/// Перейменувати главу: файл + title у frontmatter (у txt-книзі —
+/// метадані .skri/documents.json), перший заголовок тіла «# стара назва»
+/// і wiki-посилання [[стара назва]] в інших документах (регістр не
+/// важливий, аліаси зберігаються). Нумерацію файла (NNN-) збережено —
+/// порядок глав не чіпається; резервна копія старому вмісту пишеться під
+/// НОВИМ stem, тож історія версій супроводжує перейменовану главу.
+/// Повертає новий rel-шлях.
+#[tauri::command(rename_all = "snake_case")]
+pub fn rename_doc(root: String, path: String, new_title: String) -> CmdResult<String> {
+    let store = open(&root)?;
+    let rel = path.replace('\\', "/");
+    let doc = document_path(&store, &rel)?;
+    let clean = new_title
+        .trim()
+        .replace(['\r', '\n'], " ")
+        .trim()
+        .to_string();
+    if clean.is_empty() {
+        return Err("порожня назва глави".into());
+    }
+    let safe = safe_stem(&clean);
+    if safe.is_empty() {
+        return Err("назва складається лише з неприпустимих символів".into());
+    }
+    let old_stem = doc
+        .file_stem()
+        .map(|s| s.to_string_lossy().to_string())
+        .unwrap_or_default();
+    let ext = doc
+        .extension()
+        .and_then(|e| e.to_str())
+        .unwrap_or("md")
+        .to_string();
+    let (prefix, _) = split_stem(&old_stem);
+    let new_stem = if prefix.is_empty() {
+        safe.clone()
+    } else {
+        format!("{prefix}-{safe}")
+    };
+    let parent_rel = match rel.rsplit_once('/') {
+        Some((p, _)) => p.to_string(),
+        None => String::new(),
+    };
+    let new_rel = if parent_rel.is_empty() {
+        format!("{new_stem}.{ext}")
+    } else {
+        format!("{parent_rel}/{new_stem}.{ext}")
+    };
+    if new_rel != rel && store.root.join(&new_rel).exists() {
+        return Err(format!("глава «{new_rel}» уже існує"));
+    }
+    let old_title = doc_display_title(&store.root, &rel);
+    let raw = std::fs::read_to_string(&doc)
+        .map_err(|e| format!("не вдалося прочитати {rel}: {e}"))?;
+    let plain = ext.eq_ignore_ascii_case("txt");
+    let mut old_keys = vec![old_title.clone(), old_stem.clone()];
+    let (_, old_rest) = split_stem(&old_stem);
+    if !old_rest.is_empty() && old_rest != old_stem.as_str() {
+        old_keys.push(old_rest.to_string());
+    }
+    if plain {
+        std::fs::rename(&doc, store.root.join(&new_rel))
+            .map_err(|e| format!("не вдалося перейменувати файл: {e}"))?;
+        rename_documents_keys(&store.root, &[(rel.clone(), new_rel.clone())])?;
+        skri_core::documents::update(&store.root, &new_rel, &[("title", clean.clone())])
+            .map_err(|e| format!("не вдалося оновити title метаданих: {e}"))?;
+    } else {
+        let mut new_raw = replace_frontmatter_title(&raw, &clean);
+        let parsed2 = frontmatter::parse(&new_raw);
+        if parsed2.meta.get("title").map(|t| t.as_str()) != Some(clean.as_str()) {
+            return Err("не вдалося оновити title у frontmatter".into());
+        }
+        let head = &new_raw[..parsed2.body_start];
+        let tail = update_first_heading(&new_raw[parsed2.body_start..], &old_title, &clean);
+        new_raw = format!("{head}{tail}");
+        // історія версій супроводжує перейменування: копія старого
+        // вмісту ховається під ім'ям НОВОГО stem (write_doc так само)
+        let stamp = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_err(|e| e.to_string())?
+            .as_nanos();
+        let backups = store.root.join(".skri/backups");
+        std::fs::create_dir_all(&backups).map_err(|e| e.to_string())?;
+        let _ = std::fs::write(
+            backups.join(format!("{stamp}-{new_stem}.md")),
+            &raw,
+        );
+        let temp = doc.with_extension(format!("{stamp}.saving"));
+        std::fs::write(&temp, &new_raw)
+            .map_err(|e| format!("не вдалося записати {new_rel}: {e}"))?;
+        std::fs::rename(&temp, store.root.join(&new_rel))
+            .map_err(|e| format!("не вдалося перейменувати файл: {e}"))?;
+        if new_rel != rel {
+            let _ = std::fs::remove_file(&doc);
+        }
+    }
+    update_wiki_links(&store.root, &old_keys, &clean, &new_rel)?;
+    store.reindex().map_err(|e| e.to_string())?;
+    Ok(new_rel)
+}
+
+/// Закріпити новий порядок глав: 번호вані префікси файла (NNN-)
+/// переписуються згідно з переданим порядком (ширина — як в new_doc,
+/// щонайменше 3). Список мусить містити ВСІ md/txt-файли папки глав
+/// (без дублікатів) — інакше відмова. Імена й вміст слікують за файлами;
+/// метадані txt-книги (documents.json) переїжджають разом з ключами.
+/// Повертає resulting rel-шляхи у новому порядку.
+#[tauri::command(rename_all = "snake_case")]
+pub fn reorder_docs(root: String, paths: Vec<String>) -> CmdResult<Vec<String>> {
+    let store = open(&root)?;
+    if paths.is_empty() {
+        return Err("порожній порядок глав".into());
+    }
+    let mut rels: Vec<String> = Vec::new();
+    for p in &paths {
+        let r = p.replace('\\', "/");
+        if rels.contains(&r) {
+            return Err(format!("дублікат у списку глав: «{r}»"));
+        }
+        document_path(&store, &r)?;
+        rels.push(r);
+    }
+    let parent = store
+        .root
+        .join(&rels[0])
+        .parent()
+        .map(|p| p.to_path_buf())
+        .ok_or_else(|| "не вдалося визначити папку глав")?;
+    for r in &rels {
+        if store.root.join(r).parent() != Some(parent.as_path()) {
+            return Err("усі глави мають бути в одній папці".into());
+        }
+    }
+    let mut all: Vec<String> = Vec::new();
+    for entry in std::fs::read_dir(&parent).map_err(|e| e.to_string())?.flatten() {
+        let p = entry.path();
+        if p.is_file()
+            && matches!(p.extension().and_then(|e| e.to_str()), Some("md") | Some("txt"))
+        {
+            let r = p
+                .strip_prefix(&store.root)
+                .map_err(|e| e.to_string())?
+                .to_string_lossy()
+                .replace('\\', "/");
+            all.push(r);
+        }
+    }
+    all.sort();
+    let mut given = rels.clone();
+    given.sort();
+    if given != all {
+        return Err("порядок має перечислити всі глави папки (без дублікатів і пропусків)".into());
+    }
+    let parent_rel = parent
+        .strip_prefix(&store.root)
+        .map_err(|e| e.to_string())?
+        .to_string_lossy()
+        .replace('\\', "/");
+    let width = rels.len().to_string().len().max(3);
+    // два кроки (оригінал → тимчасове ім'я → фінальне) страхують від
+    // колізій, коли цільова назва зайнята іншим файлом того ж кроку
+    let mut plan: Vec<(std::path::PathBuf, std::path::PathBuf, std::path::PathBuf, String)> =
+        Vec::new();
+    for (i, r) in rels.iter().enumerate() {
+        let old_abs = store.root.join(r);
+        let stem = old_abs
+            .file_stem()
+            .map(|s| s.to_string_lossy().to_string())
+            .unwrap_or_default();
+        let ext = old_abs
+            .extension()
+            .and_then(|e| e.to_str())
+            .unwrap_or("md");
+        let (_, name) = split_stem(&stem);
+        let new_stem = if name.trim().is_empty() {
+            format!("{:0>width$}", i + 1, width = width)
+        } else {
+            format!("{:0>width$}-{name}", i + 1, width = width)
+        };
+        let new_rel = if parent_rel.is_empty() {
+            format!("{new_stem}.{ext}")
+        } else {
+            format!("{parent_rel}/{new_stem}.{ext}")
+        };
+        let new_abs = store.root.join(&new_rel);
+        let tmp_abs = parent.join(format!(".tmp-reorder-{i}.{ext}"));
+        if tmp_abs.exists() {
+            return Err(format!("тимчасове ім'я «{}» уже зайняте", tmp_abs.display()));
+        }
+        plan.push((old_abs, tmp_abs, new_abs, new_rel));
+    }
+    for (old_abs, tmp_abs, _, _) in &plan {
+        std::fs::rename(old_abs, tmp_abs)
+            .map_err(|e| format!("не вдалося почати перестановку: {e}"))?;
+    }
+    for (_, tmp_abs, new_abs, _) in &plan {
+        std::fs::rename(tmp_abs, new_abs)
+            .map_err(|e| format!("не вдалося завершити перестановку: {e}"))?;
+    }
+    let moves: Vec<(String, String)> = rels
+        .iter()
+        .cloned()
+        .zip(plan.iter().map(|(_, _, _, nr)| nr.clone()))
+        .collect();
+    rename_documents_keys(&store.root, &moves)?;
+    store.reindex().map_err(|e| e.to_string())?;
+    Ok(plan.into_iter().map(|(_, _, _, nr)| nr).collect())
+}
+
+/// Зворотні посилання на главу/досьє: wiki-посилання [[…]] з усіх інших
+/// документів проєкту. Ціль розпізнається за відображуваною назвою
+/// документа (title frontmatter / name досьє), порівняння — після trim і
+/// to_lowercase (кирилиця працює); [[ціль|підпис]] рахується за ціллю.
+/// self-посилання не рахуються. ambiguous=true, коли кілька документів
+/// носять ту саму назву (посилання неоднозначне).
+#[tauri::command(rename_all = "snake_case")]
+pub fn backlinks(root: String, path: String) -> CmdResult<Vec<BacklinkDto>> {
+    let store = open(&root)?;
+    let rel = path.replace('\\', "/");
+    document_path(&store, &rel)?;
+    let target = doc_display_title(&store.root, &rel).to_lowercase();
+    let all = walk_docs(&store.root);
+    // назва → скільки документів її носять (для неоднозначності)
+    let mut name_counts: std::collections::HashMap<String, usize> =
+        std::collections::HashMap::new();
+    for r in &all {
+        let key = doc_display_title(&store.root, r).to_lowercase();
+        *name_counts.entry(key).or_default() += 1;
+    }
+    let ambiguous = name_counts.get(&target).copied().unwrap_or(1) > 1;
+    let mut out = Vec::new();
+    for r in &all {
+        if *r == rel {
+            continue; // self-посилання не є зворотним
+        }
+        let abs = store.root.join(r);
+        let raw = match std::fs::read_to_string(&abs) {
+            Ok(x) => x,
+            Err(_) => continue,
+        };
+        let title = doc_display_title(&store.root, r);
+        for (s, e) in find_wiki_links(&raw) {
+            let inner = &raw[s..e];
+            let link_target = inner.split('|').next().unwrap_or(inner).trim();
+            if link_target.to_lowercase() != target {
+                continue;
+            }
+            out.push(BacklinkDto {
+                from: r.clone(),
+                title: title.clone(),
+                snippet: snippet_around(&raw, s, e),
+                ambiguous,
+            });
+        }
+    }
+    Ok(out)
+}
+
 #[cfg(test)]
 mod tests {
     #[test]
@@ -1495,5 +2145,201 @@ mod tests {
         for c in cards.iter().filter(|c| c.source != "manual") {
             assert!(c.notes.is_empty(), "auto-картка без нотаток: {:?}", c.canonical);
         }
+    }
+
+    // --- Фічі 0.4.0: версії, перейменування, порядок, зворотні посилання ---
+
+    /// Історія версій: list_versions бачить резервні копії write_doc
+    /// (найновіші перші, з розмірами), restore_version створює КОПІЮ —
+    /// оригінал недоторканий, повторне відновлення не перезаписує копію.
+    #[test]
+    fn version_history_lists_backups_and_restores_into_a_copy() {
+        let root = tmp_root("versions");
+        let store = ProjectStore::init(std::path::Path::new(&root), "novelist-uk", "uk").unwrap();
+        let rel = new_doc(root.clone(), "Перша".into()).unwrap();
+        assert_eq!(rel, "manuscript/001-Перша.md");
+        write_doc(root.clone(), rel.clone(), "\n\nСтара редакція.\n".into()).unwrap();
+        write_doc(root.clone(), rel.clone(), "\n\nНова редакція.\n".into()).unwrap();
+        let versions = list_versions(root.clone(), rel.clone()).unwrap();
+        assert_eq!(versions.len(), 2, "дві заміни → дві резервні копії: {versions:?}");
+        let stamps: Vec<u128> = versions.iter().map(|v| v.stamp.parse().unwrap()).collect();
+        assert!(stamps.windows(2).all(|w| w[0] >= w[1]), "найновіші перші");
+        assert!(versions.iter().all(|v| v.size > 0 && v.file.ends_with(".md")));
+        // бекапи: найновіший несе ПЕРЕДостанній вміст, найдавніший — шаблон
+        let prev = versions.first().unwrap().file.clone();
+        let oldest = versions.last().unwrap().file.clone();
+        assert_ne!(prev, oldest);
+        let copy = restore_version(root.clone(), rel.clone(), prev.clone()).unwrap();
+        assert_ne!(copy, rel);
+        assert!(copy.ends_with(".md"));
+        let copy_doc = read_doc(root.clone(), copy.clone()).unwrap();
+        assert!(copy_doc.body.contains("Стара редакція."), "копія несе попередній вміст");
+        // оригінал недоторканий
+        assert!(read_doc(root.clone(), rel.clone()).unwrap().body.contains("Нова редакція."));
+        // повторне відновлення — інша копія, перша не перезаписана
+        let copy2 = restore_version(root.clone(), rel.clone(), prev.clone()).unwrap();
+        assert_ne!(copy, copy2);
+        assert!(read_doc(root.clone(), copy.clone()).unwrap().body.contains("Стара редакція."));
+        // найдавніша версія = шаблон new_doc
+        let copy3 = restore_version(root.clone(), rel.clone(), oldest.clone()).unwrap();
+        assert!(read_doc(root.clone(), copy3).unwrap().body.contains("# Перша"), "шаблон відновлено");
+        // невідома версія / вихід за корінь — відмова
+        assert!(restore_version(root.clone(), rel.clone(), "неіснуюче.md".into()).is_err());
+        assert!(restore_version(root.clone(), rel.clone(), "../ok.md".into()).is_err());
+        // індек бачить і оригінал, і копії
+        let docs = list_docs(root.clone()).unwrap();
+        assert_eq!(docs.len(), 4, "оригінал + три копії: {docs:?}");
+        drop(store);
+    }
+
+    /// Перейменування (md-книга): файл, title у frontmatter, заголовок
+    /// тіла, wiki-посилання в інших главах (регістр не важливий, аліас
+    /// зберігається), історія версій супроводжує главу після перейменування.
+    #[test]
+    fn rename_doc_moves_file_title_heading_links_and_history() {
+        let root = tmp_root("rename");
+        let _store = ProjectStore::init(std::path::Path::new(&root), "novelist-uk", "uk").unwrap();
+        let a = new_doc(root.clone(), "Стара назва".into()).unwrap();
+        let b = new_doc(root.clone(), "Друга".into()).unwrap();
+        write_doc(root.clone(), a.clone(), "\n\n# Стара назва\n\nТіло глави про море.\n".into()).unwrap();
+        write_doc(
+            root.clone(),
+            b.clone(),
+            "\n\nДивись [[Стара назва]] та [[стара назва|моє посилання]].\n".into(),
+        )
+        .unwrap();
+        let new_rel = rename_doc(root.clone(), a.clone(), "Нова назва".into()).unwrap();
+        assert_eq!(new_rel, "manuscript/001-Нова назва.md", "нумерація збережена");
+        assert!(!std::path::Path::new(&root).join(&a).exists(), "старий файл зник");
+        let d = read_doc(root.clone(), new_rel.clone()).unwrap();
+        assert_eq!(d.title, "Нова назва");
+        assert!(d.body.contains("# Нова назва"), "заголовок тіла оновлено: {:?}", d.body);
+        assert!(!d.body.contains("# Стара назва"));
+        assert!(d.body.contains("Тіло глави про море."), "вміст збережено");
+        // інші поля frontmatter недоторкані
+        let raw = std::fs::read_to_string(std::path::Path::new(&root).join(&new_rel)).unwrap();
+        assert!(raw.contains("pub_status: draft"), "метадані збережено: {raw:?}");
+        // посилання в іншій главі оновлені, аліас лишено, регістр збігся
+        let db = read_doc(root.clone(), b.clone()).unwrap();
+        assert!(db.body.contains("[[Нова назва]]"), "{:?}", db.body);
+        assert!(db.body.contains("[[Нова назва|моє посилання]]"), "аліас збережено: {:?}", db.body);
+        assert!(!db.body.contains("Стара назва"), "старих цілей не лишилось: {:?}", db.body);
+        // індекс бачить новий шлях
+        let docs = list_docs(root.clone()).unwrap();
+        assert!(docs.iter().any(|x| x.path == new_rel && x.title == "Нова назва"));
+        // історія версій супроводжує перейменовану главу
+        let versions = list_versions(root.clone(), new_rel.clone()).unwrap();
+        assert!(!versions.is_empty(), "резервна копія під новим stem існує");
+        let copy = restore_version(root.clone(), new_rel.clone(), versions[0].file.clone()).unwrap();
+        assert!(read_doc(root.clone(), copy).unwrap().body.contains("# Стара назва"),
+            "відновлена версія несе вміст ДО перейменування");
+        // перейменування в ту саму назву — no-op; порожня — відмова
+        assert_eq!(rename_doc(root.clone(), new_rel.clone(), "Нова назва".into()).unwrap(), new_rel);
+        assert!(rename_doc(root.clone(), new_rel.clone(), "   ".into()).is_err());
+    }
+
+    /// Перейменування + перестановка в txt-книзі (plain-text): метадані
+    /// .skri/documents.json переїжджають разом з файлами, read_doc/list_docs
+    /// бачать нові назви й порядок.
+    #[test]
+    fn plain_txt_book_rename_and_reorder_move_metadata() {
+        let base = std::path::PathBuf::from(tmp_root("plain-rename"));
+        let book = create_book_at(&base, "Книга", "novelist-uk", "Перша").unwrap();
+        let root = book.root.clone();
+        let a = list_docs(root.clone()).unwrap()[0].path.clone();
+        assert_eq!(a, "001-Перша.txt");
+        let b = new_doc(root.clone(), "Друга".into()).unwrap();
+        assert_eq!(b, "002-Друга.txt");
+        // перейменування txt-глави
+        let renamed = rename_doc(root.clone(), a.clone(), "Остання".into()).unwrap();
+        assert_eq!(renamed, "001-Остання.txt");
+        assert_eq!(read_doc(root.clone(), renamed.clone()).unwrap().title, "Остання");
+        let docs = list_docs(root.clone()).unwrap();
+        assert_eq!(docs[0].title, "Остання", "індекс оновлено");
+        // перестановка: Друга — перша
+        let result = reorder_docs(root.clone(), vec![b.clone(), renamed.clone()]).unwrap();
+        assert_eq!(result, vec!["001-Друга.txt".to_string(), "002-Остання.txt".to_string()]);
+        assert!(std::path::Path::new(&root).join("001-Друга.txt").is_file());
+        assert!(std::path::Path::new(&root).join("002-Остання.txt").is_file());
+        // метадані слікують за файлами
+        assert_eq!(read_doc(root.clone(), "001-Друга.txt".into()).unwrap().title, "Друга");
+        assert_eq!(read_doc(root.clone(), "002-Остання.txt".into()).unwrap().title, "Остання");
+        // відмова: дублікат, проpus, інша папка
+        assert!(reorder_docs(root.clone(), vec!["001-Друга.txt".into(), "001-Друга.txt".into()]).is_err());
+        assert!(reorder_docs(root.clone(), vec!["001-Друга.txt".into()]).is_err());
+        assert!(reorder_docs(root, Vec::<String>::new()).is_err());
+    }
+
+    /// Зворотні посилання: [[ціль]] розпізнається після trim/to_lowercase
+    /// (кирилиця), [[ціль|підпис]] рахується за ціллю, self-посилання
+    /// не рахуються, дубльована назва → ambiguous, ціль-досьє теж працює.
+    #[test]
+    fn backlinks_resolve_targets_case_insensitively_and_flag_ambiguity() {
+        let root = tmp_root("backlinks");
+        let _store = ProjectStore::init(std::path::Path::new(&root), "novelist-uk", "uk").unwrap();
+        let town = new_doc(root.clone(), "Місто".into()).unwrap();
+        let road = new_doc(root.clone(), "Дорога".into()).unwrap();
+        let other_town = new_doc(root.clone(), "Місто".into()).unwrap(); // та сама назва → ambiguous
+        write_doc(root.clone(), town.clone(), "\n\nТихе місто, а [[Дорога]] попереду.\n".into()).unwrap();
+        write_doc(
+            root.clone(),
+            road.clone(),
+            "\n\nДорога веде до [[Місто]], також [[місто|рідне]] і [[Дорога|себе]].\n".into(),
+        )
+        .unwrap();
+        write_doc(root.clone(), other_town.clone(), "\n\nЩе [[МІСТО]] десь там.\n".into()).unwrap();
+        add_dossier(root.clone(), "Маяк".into(), vec![], "об'єкт".into(), "старий маяк".into()).unwrap();
+        write_doc(root.clone(), road.clone(),
+            "\n\nДорога веде до [[Місто]], [[місто|рідне]], [[Дорога|себе]] і [[Маяк]].\n".into()).unwrap();
+        // зворотні до «Місто»: з road (два посилання) і other_town, але не з town
+        let bl = backlinks(root.clone(), town.clone()).unwrap();
+        assert!(bl.iter().all(|b| b.from != town), "self-посилання не рахується");
+        assert_eq!(bl.iter().filter(|b| b.from == road).count(), 2, "і [[Місто]], і [[місто|рідне]]: {bl:?}");
+        assert!(bl.iter().any(|b| b.from == other_town), "[[МІСТО]] у великих літерах теж ціль");
+        assert!(bl.iter().all(|b| b.ambiguous), "два документи з назвою «Місто» → неоднозначно");
+        assert!(bl.iter().all(|b| b.title.to_lowercase() == "дорога" || b.title.to_lowercase() == "місто"));
+        let road_link = bl.iter().find(|b| b.from == road).unwrap();
+        assert!(road_link.snippet.contains("Дорога"), "сніпет несе текст навколо: {:?}", road_link.snippet);
+        // зворотні до «Дорога»: з town і road (self [[Дорога|себе]] пропущене)
+        let rb = backlinks(root.clone(), road.clone()).unwrap();
+        assert!(rb.iter().all(|b| b.from != road), "self-посилання [[Дорога|себе]] пропущено");
+        assert!(rb.iter().any(|b| b.from == town), "town посилається на [[Дорога]]");
+        assert!(rb.iter().all(|b| !b.ambiguous), "«Дорога» — унікальна назва");
+        // ціль-досьє: bible/*.md з name у frontmatter
+        let dossier = std::fs::read_dir(std::path::Path::new(&root).join("bible"))
+            .unwrap()
+            .flatten()
+            .map(|e| e.path())
+            .find(|p| p.extension().and_then(|e| e.to_str()) == Some("md"))
+            .map(|p| {
+                p.strip_prefix(std::path::Path::new(&root))
+                    .unwrap()
+                    .to_string_lossy()
+                    .replace('\\', "/")
+            })
+            .expect("досьє «Маяк» створене");
+        let db = backlinks(root.clone(), dossier.clone()).unwrap();
+        assert_eq!(db.len(), 1, "level road посилаеться на досьє: {db:?}");
+        assert_eq!(db[0].from, road);
+        assert_eq!(db[0].title, "Дорога");
+        assert!(!db[0].ambiguous, "«Маяк» — унікальна назва");
+    }
+
+    /// Хелпери: split_stem/vікі-пошук/заголовок — точкові властивості,
+    /// на яких тримаються rename/reorder.
+    #[test]
+    fn helper_properties_for_split_stem_links_and_heading() {
+        assert_eq!(split_stem("001-Назва"), ("001", "Назва"));
+        assert_eq!(split_stem("Назва"), ("", "Назва"));
+        assert_eq!(split_stem("12назва"), ("12", "назва"));
+        let text = "a [[Ціль]] b [[інша|підпис]] c [[не закрита";
+        let links = find_wiki_links(text);
+        assert_eq!(links.len(), 2, "незакрита [[ не рахується: {links:?}");
+        let inner = &text[links[0].0..links[0].1];
+        assert_eq!(inner, "Ціль");
+        let body = update_first_heading("# Стара\r\nтіло", "стара", "Нова");
+        assert_eq!(body, "# Нова\r\nтіло", "CRLF і рівний заголовок зберігаються");
+        let body2 = update_first_heading("## Інша\r\n## Стара", "Стара", "Нова");
+        assert_eq!(body2, "## Інша\r\n## Нова", "зміняється ЛИШЕ збіг, рівень # збережено");
     }
 }

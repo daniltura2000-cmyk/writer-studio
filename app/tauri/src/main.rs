@@ -77,6 +77,11 @@ fn main() {
             commands::save_doc_copy,
             commands::run_style,
             commands::ollama_status,
+            commands::list_versions,
+            commands::restore_version,
+            commands::rename_doc,
+            commands::reorder_docs,
+            commands::backlinks,
         ])
         .run(tauri::generate_context!())
         .expect("помилка запуску Writer Studio");

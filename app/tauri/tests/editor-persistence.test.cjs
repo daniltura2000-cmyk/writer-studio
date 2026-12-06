@@ -118,7 +118,7 @@ function restoreHarness(draft, diskBody, accept = true) {
     window: {dispatchEvent() {}}, Event: class {constructor(type) {this.type=type;}},
     editor: element('editor'),
   });
-  vm.runInContext(`let root='book',projGen=1,docRequest=0,editorRevision=0,currentDoc=null,dirty=false,recoveryConflict=false;`,context);
+  vm.runInContext(`let root='book',projGen=1,docRequest=0,editorRevision=0,currentDoc=null,dirty=false,recoveryConflict=false,skipDraftPrompt=false;`,context);
   const restoreStart=source.indexOf('function draftConflictsWithDisk(');
   vm.runInContext(source.slice(restoreStart,source.indexOf('function rememberDraft()',restoreStart)),context);
   const openStart=source.indexOf('async function openDoc(');

@@ -591,3 +591,44 @@ nav .tab { font-size:13px; min-height:38px; }
 .kdate { display:block; width:100%; margin-top:6px; padding:8px; color:var(--ink); background:var(--surface); border:1px solid var(--line); border-radius:6px; color-scheme:dark; }
 [data-theme="light"] .kdate { color-scheme:light; }
 .kdate-form .row { gap:4px; margin:8px 0; }
+
+/* --- вкладки, операції над главами, історія, беклінки, [[посилання]] (chapters.js) --- */
+.doc-tabs { display:flex; align-items:flex-end; gap:4px; flex:none; padding:8px 16px 0; border-bottom:1px solid var(--line-soft); background:var(--surface); overflow-x:auto; }
+button.doctab { display:inline-flex; align-items:center; gap:8px; max-width:230px; min-height:38px; padding:7px 10px 7px 12px; font-size:13.5px; color:var(--ink-soft); background:var(--bg); border:1px solid var(--line-soft); border-bottom:0; border-radius:8px 8px 0 0; }
+.doctab .doctab-label { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+button.doctab:hover { color:var(--ink); border-color:var(--acc); }
+button.doctab.active { color:var(--ink); font-weight:600; background:var(--acc-bg); border-color:var(--acc); }
+button.doctab .doctab-close { flex:none; min-width:20px; min-height:20px; padding:0; border:0; background:transparent; color:var(--mut); font-size:15px; line-height:1; border-radius:50%; }
+button.doctab .doctab-close:hover { color:var(--bad); background:var(--bad-bg); }
+
+.docrow { display:flex; align-items:center; gap:4px; }
+.docrow > .doc { flex:1; min-width:0; }
+.docops { display:flex; gap:2px; flex:none; }
+.docops button { min-width:32px; min-height:32px; padding:2px 6px; font-size:14px; color:var(--mut); }
+.docops button:hover:not(:disabled) { color:var(--acc); border-color:var(--acc); }
+.docrename-form { display:flex; align-items:center; gap:4px; flex:1; min-width:0; }
+.docrename-form input { flex:1; min-width:0; min-height:36px; padding:6px 10px; font:inherit; font-size:14px; color:var(--ink); background:var(--bg); border:1px solid var(--acc); border-radius:var(--radius-sm); }
+.docrename-form button { min-width:34px; min-height:34px; padding:2px 8px; }
+
+.doc-panel { flex:none; max-height:45%; overflow-y:auto; padding:12px 24px; border-bottom:1px solid var(--line-soft); background:var(--surface); }
+.doc-panel-head { display:flex; align-items:center; justify-content:space-between; gap:12px; }
+.doc-panel-head h3 { margin:0; font-size:15px; }
+.history-list { display:flex; flex-direction:column; gap:6px; margin-top:8px; }
+.verrow { display:flex; align-items:center; gap:12px; padding:6px 10px; font-size:13px; background:var(--bg); border:1px solid var(--line-soft); border-radius:var(--radius-sm); }
+.verrow .ver-time { flex:none; min-width:150px; color:var(--ink-soft); }
+.verrow .ver-size { flex:none; min-width:60px; color:var(--mut); text-align:right; }
+.verrow .ver-preview { flex:1; min-width:0; color:var(--mut); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.verrow button { flex:none; }
+
+.backlinks { display:flex; flex-direction:column; gap:6px; margin-top:8px; }
+.backlink { display:flex; flex-wrap:wrap; align-items:center; gap:4px 8px; padding:8px 10px; font-size:13px; background:var(--bg); border:1px solid var(--line-soft); border-radius:var(--radius-sm); }
+button.backlink-from { min-height:28px; padding:2px 8px; font-size:13px; color:var(--acc); background:transparent; border-color:transparent; }
+button.backlink-from:hover { border-color:var(--acc); }
+.backlink .backlink-snippet { flex-basis:100%; color:var(--mut); }
+.amb-badge { flex:none; padding:1px 8px; font-size:11.5px; color:var(--warn); background:var(--warn-bg); border-radius:99px; }
+
+.doc-links { display:flex; flex-wrap:wrap; align-items:center; gap:6px; flex:none; padding:6px 24px; border-top:1px solid var(--line-soft); background:var(--surface); }
+.doc-links .doc-links-label { font-size:12px; color:var(--mut); }
+button.linkchip { min-height:28px; padding:2px 10px; font-size:12.5px; color:var(--acc); border-radius:99px; }
+button.linkchip:hover:not(:disabled) { border-color:var(--acc); }
+button.linkchip.missing { color:var(--mut); text-decoration:underline dotted; }

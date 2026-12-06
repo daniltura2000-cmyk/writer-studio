@@ -119,6 +119,11 @@
             <button type="submit" data-i18n="search_btn"></button>
           </form>
           <div id="searchResults" class="doclist" aria-live="polite"></div>
+          <details class="tools" id="backlinksTools">
+            <summary data-i18n="t_backlinks"></summary>
+            <p class="pane-sub" data-i18n="backlinks_hint"></p>
+            <div id="backlinksBox" class="backlinks"></div>
+          </details>
           <details class="tools">
             <summary data-i18n="export_title"></summary>
             <p class="pane-sub" data-i18n="export_hint"></p>
@@ -213,10 +218,12 @@
       </aside>
 
       <section id="editorPane">
+        <div id="docTabs" class="doc-tabs hidden"></div>
         <div id="editorHead">
           <span id="docTitle"></span>
           <span id="docMeta" class="note"></span>
           <span class="spacer"></span>
+          <button id="btnHistory" class="compact" data-i18n="t_history"></button>
           <button id="openChapterFind" class="compact" data-workspace-text="find" title="Ctrl+F"></button>
           <button id="focusMode" class="compact" aria-pressed="false" title="Ctrl+Shift+F11"></button>
         </div>
@@ -228,12 +235,21 @@
           <button id="chapterFindNext" data-workspace-label="next">↓</button>
           <button id="chapterFindClose" data-workspace-label="close">×</button>
         </div>
+        <div id="historyPanel" class="doc-panel hidden">
+          <div class="doc-panel-head">
+            <h3 data-i18n="t_history"></h3>
+            <button id="historyClose" class="compact" data-i18n="history_close"></button>
+          </div>
+          <p class="pane-sub" data-i18n="history_hint"></p>
+          <div id="historyList" class="history-list"></div>
+        </div>
         <div id="editorEmpty">
           <div class="big">📖</div>
           <div class="t1" data-i18n="ed_empty_t"></div>
           <div class="t2" data-i18n="ed_empty_d"></div>
         </div>
         <textarea id="editor" spellcheck="false" data-i18n-ph="ed_ph"></textarea>
+        <div id="docLinks" class="doc-links hidden"></div>
         <div id="statusbar">
           <span id="cntWords"></span>
           <span id="saveState" class="note"></span>
@@ -282,6 +298,7 @@
   </div>
   <script src="workspace-tools.js"></script>
   <script src="app.js"></script>
+  <script src="chapters.js"></script>
   <script src="workspace.js"></script>
 </body>
 </html>

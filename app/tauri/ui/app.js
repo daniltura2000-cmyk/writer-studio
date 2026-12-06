@@ -747,6 +747,13 @@ for (const [l, text] of Object.entries({
   en: { save_copy: "Save a copy", copy_title: "{title} (copy)", external_change: "This file changed outside the editor. Your text is in the recovery draft. Choose Save a copy to keep both versions." },
 })) Object.assign(I18N[l], text);
 
+/* --- вкладки, перейменування, порядок, історія, зворотні посилання (chapters.js) --- */
+for (const [l, text] of Object.entries({
+  uk: { t_history: "Історія", history_close: "Закрити", history_hint: "Усі збереження цієї глави. «Відновити в копію» створює окрему главу — поточний текст не зникає.", versions_loading: "Читання історії…", versions_error: "Не вдалося прочитати історію версій.", no_versions: "Резервних копій ще немає — з'являються після першого збереження.", restore_copy_version: "Відновити в копію", close_tab: "Закрити вкладку", rename_chapter: "Перейменувати главу", rename_ok: "Перейменувати", rename_cancel: "Скасувати", move_up: "Підняти вище", move_down: "Опустити нижче", t_backlinks: "Зворотні посилання", backlinks_hint: "Глави, які посилаються на цю через [[посилання]].", backlinks_none: "На цю главу ще ніхто не посилається.", ambiguous_badge: "неоднозначно", links_label: "Посилання в тексті:", link_missing: "Глави з такою назвою ще немає" },
+  ru: { t_history: "История", history_close: "Закрыть", history_hint: "Все сохранения этой главы. «Восстановить в копию» создаёт отдельную главу — текущий текст не пропадает.", versions_loading: "Чтение истории…", versions_error: "Не удалось прочитать историю версий.", no_versions: "Резервных копий пока нет — появятся после первого сохранения.", restore_copy_version: "Восстановить в копию", close_tab: "Закрыть вкладку", rename_chapter: "Переименовать главу", rename_ok: "Переименовать", rename_cancel: "Отмена", move_up: "Поднять выше", move_down: "Опустить ниже", t_backlinks: "Обратные ссылки", backlinks_hint: "Главы, которые ссылаются на эту через [[ссылки]].", backlinks_none: "На эту главу пока никто не ссылается.", ambiguous_badge: "неоднозначно", links_label: "Ссылки в тексте:", link_missing: "Главы с таким названием ещё нет" },
+  en: { t_history: "History", history_close: "Close", history_hint: "Every save of this chapter. “Restore into copy” creates a separate chapter — the current text is not lost.", versions_loading: "Reading history…", versions_error: "Could not read version history.", no_versions: "No backup copies yet — they appear after the first save.", restore_copy_version: "Restore into copy", close_tab: "Close tab", rename_chapter: "Rename chapter", rename_ok: "Rename", rename_cancel: "Cancel", move_up: "Move up", move_down: "Move down", t_backlinks: "Backlinks", backlinks_hint: "Chapters that link here via [[links]].", backlinks_none: "No chapters link here yet.", ambiguous_badge: "ambiguous", links_label: "Links in text:", link_missing: "No chapter with this name yet" },
+})) Object.assign(I18N[l], text);
+
 let lang = localStorage.getItem("skri.lang") || (navigator.language || "uk").slice(0, 2);
 if (!I18N[lang]) lang = "uk";
 
@@ -1128,6 +1135,7 @@ document.querySelectorAll(".stab").forEach((tb) => {
    ============================================================ */
 let currentDoc = null;
 let dirty = false;
+let skipDraftPrompt = false; // chapters.js ставить true під час перемикання вкладок
 
 async function loadDocs() {
   if (!root) return;
@@ -1137,10 +1145,17 @@ async function loadDocs() {
   $("docList").innerHTML =
     docs.ok
       .map(
-        (d) => `<button class="doc ${currentDoc && currentDoc.path === d.path ? "sel" : ""}" data-path="${esc(d.path)}">
-        <span class="t">${esc(d.title)}</span>
-        <span class="m">${d.word_count} ${plural(d.word_count, I18N[lang].words)}</span>
-      </button>`
+        (d, i) => `<div class="docrow">
+        <button class="doc ${currentDoc && currentDoc.path === d.path ? "sel" : ""}" data-path="${esc(d.path)}">
+          <span class="t">${esc(d.title)}</span>
+          <span class="m">${d.word_count} ${plural(d.word_count, I18N[lang].words)}</span>
+        </button>
+        <span class="docops">
+          <button class="docop" data-rename="${esc(d.path)}" title="${esc(t("rename_chapter"))}" aria-label="${esc(t("rename_chapter"))}">✎</button>
+          <button class="docop" data-move-path="${esc(d.path)}" data-move-dir="-1" ${i === 0 ? "disabled" : ""} title="${esc(t("move_up"))}" aria-label="${esc(t("move_up"))}">↑</button>
+          <button class="docop" data-move-path="${esc(d.path)}" data-move-dir="1" ${i === docs.ok.length - 1 ? "disabled" : ""} title="${esc(t("move_down"))}" aria-label="${esc(t("move_down"))}">↓</button>
+        </span>
+      </div>`
       )
       .join("") ||
     `<div class="empty"><span class="ico">📝</span>${esc(t("no_docs"))}</div>`;
@@ -1182,7 +1197,7 @@ async function openDoc(path) {
   try {
     const draft = JSON.parse(localStorage.getItem(draftKey()) || "null");
     if (draft && typeof draft.body === "string" && draft.body !== editor.value) {
-      if (confirm(t("draft_restore"))) {
+      if (skipDraftPrompt || confirm(t("draft_restore"))) {
         editor.value = draft.body;
         dirty = true;
         recoveryConflict = draftConflictsWithDisk(draft, d.body);
