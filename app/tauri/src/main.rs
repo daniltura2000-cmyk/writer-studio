@@ -57,6 +57,8 @@ fn main() {
             commands::set_model,
             commands::list_docs,
             commands::read_doc,
+            commands::chapter_plan,
+            commands::save_chapter_plan,
             commands::write_doc,
             commands::save_doc_checked,
             commands::close_window,

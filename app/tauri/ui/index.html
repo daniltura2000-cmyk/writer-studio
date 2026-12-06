@@ -115,6 +115,29 @@
             <button id="btnReloadDocs" data-i18n="btn_refresh"></button>
           </div>
           <div id="docList" class="doclist"></div>
+          <details id="chapterOutline" class="tools chapter-tools">
+            <summary data-chapter-text="outline"></summary>
+            <p class="pane-sub" data-chapter-text="outline_hint"></p>
+            <div id="chapterOutlineList"></div>
+          </details>
+          <details id="chapterPlan" class="tools chapter-tools">
+            <summary data-chapter-text="plan"></summary>
+            <p id="chapterPlanTitle" class="pane-sub"></p>
+            <fieldset id="chapterPlanFields" disabled>
+              <label><span data-chapter-text="stage"></span><select id="chapterStage">
+                <option value="idea" data-chapter-text="idea"></option>
+                <option value="draft" data-chapter-text="draft"></option>
+                <option value="revision" data-chapter-text="revision"></option>
+                <option value="done" data-chapter-text="done"></option>
+              </select></label>
+              <label><span data-chapter-text="synopsis"></span><textarea id="chapterSynopsis" rows="4" maxlength="10000"></textarea></label>
+              <label><span data-chapter-text="goal"></span><input id="chapterGoal" type="number" min="0" max="1000000" step="1" value="0"></label>
+              <p class="pane-sub" data-chapter-text="goal_hint"></p>
+              <button id="chapterPlanSave" data-chapter-text="save"></button>
+            </fieldset>
+            <button id="chapterPlanReload" data-chapter-text="reload"></button>
+            <p id="chapterPlanState" class="note" role="status" aria-live="polite"></p>
+          </details>
           <form id="searchForm" class="row">
             <input id="searchQuery" type="search" data-i18n-ph="search_ph" aria-label="Search manuscript">
             <button type="submit" data-i18n="search_btn"></button>
@@ -227,6 +250,7 @@
           <button id="btnHistory" class="compact" data-i18n="t_history"></button>
           <button id="openChapterFind" class="compact" data-workspace-text="find" title="Ctrl+F"></button>
           <button id="btnSplit" class="compact" aria-pressed="false" data-workspace-text="split" title=""></button>
+          <button id="btnChapterTools" class="compact" data-chapter-text="outline"></button>
           <button id="focusMode" class="compact" aria-pressed="false" title="Ctrl+Shift+F11"></button>
         </div>
         <div id="chapterFind" class="chapter-find hidden" role="search">
@@ -272,6 +296,7 @@
         <div id="docLinks" class="doc-links hidden"></div>
         <div id="statusbar">
           <span id="cntWords"></span>
+          <button id="chapterProgress" class="compact hidden"></button>
           <span id="saveState" class="note"></span>
           <span class="spacer"></span>
           <button id="btnSave" class="primary compact" data-i18n="save"></button>
@@ -320,6 +345,7 @@
   <script src="app.js"></script>
   <script src="chapters.js"></script>
   <script src="workspace.js"></script>
+  <script src="chapter-tools.js"></script>
 <script src="toolpanel.js"></script>
 </body>
 </html>

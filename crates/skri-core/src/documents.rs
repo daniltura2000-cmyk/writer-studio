@@ -3,6 +3,14 @@ use crate::{frontmatter, Result};
 use std::{collections::BTreeMap, path::Path};
 type Metadata = BTreeMap<String, BTreeMap<String, String>>;
 
+/// Sidecar fields work for both TXT and Markdown without changing prose.
+pub fn sidecar(root: &Path, rel: &str) -> Result<BTreeMap<String, String>> {
+    let path = root.join(".skri/documents.json");
+    if !path.exists() { return Ok(BTreeMap::new()); }
+    let all: Metadata = serde_json::from_str(&std::fs::read_to_string(path)?)?;
+    Ok(all.get(rel).cloned().unwrap_or_default())
+}
+
 pub fn read(root: &Path, rel: &str) -> Result<frontmatter::Parsed> {
     let raw = std::fs::read_to_string(root.join(rel))?;
     let mut parsed = if rel.to_lowercase().ends_with(".txt") {

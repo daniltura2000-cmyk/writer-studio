@@ -800,6 +800,42 @@ pub fn read_doc(root: String, rel: String) -> CmdResult<DocBody> {
     })
 }
 
+#[derive(serde::Serialize, serde::Deserialize, Clone, Debug, PartialEq, Eq)]
+pub struct ChapterPlan {
+    pub synopsis: String,
+    pub stage: String,
+    pub goal: u32,
+}
+
+#[tauri::command]
+pub fn chapter_plan(root: String, rel: String) -> CmdResult<ChapterPlan> {
+    let store = open(&root)?;
+    let rel = rel.replace('\\', "/");
+    document_path(&store, &rel)?;
+    let fields = skri_core::documents::sidecar(&store.root, &rel).map_err(|e| e.to_string())?;
+    match fields.get("writer_plan") {
+        Some(raw) => serde_json::from_str(raw).map_err(|e| e.to_string()),
+        None => Ok(ChapterPlan { synopsis: String::new(), stage: "draft".into(), goal: 0 }),
+    }
+}
+
+/// Optimistic concurrency: never silently replace another window's plan.
+#[tauri::command]
+pub fn save_chapter_plan(root: String, rel: String, plan: ChapterPlan, expected: ChapterPlan) -> CmdResult<ChapterPlan> {
+    if plan.goal > 1_000_000 || plan.synopsis.chars().count() > 10_000
+        || !["idea", "draft", "revision", "done"].contains(&plan.stage.as_str()) {
+        return Err("Invalid chapter plan".into());
+    }
+    let rel = rel.replace('\\', "/");
+    if chapter_plan(root.clone(), rel.clone())? != expected {
+        return Err("PLAN_CONFLICT".into());
+    }
+    let store = open(&root)?;
+    skri_core::documents::update(&store.root, &rel, &[("writer_plan", serde_json::to_string(&plan).map_err(|e| e.to_string())?)])
+        .map_err(|e| e.to_string())?;
+    Ok(plan)
+}
+
 /// Зберегти тіло глави: frontmatter ПЕРЕЗАПИСУЄТЬСЯ БЕЗ ЗМІН (хірургічний
 /// сплайсинг — перечитуємо файл на момент збереження і не чіпаємо header-блок).
 ///
@@ -1818,6 +1854,43 @@ pub fn backlinks(root: String, path: String) -> CmdResult<Vec<BacklinkDto>> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn chapter_plan_is_portable_preserves_prose_and_follows_rename() {
+        let base = tmp_root("chapter-plan");
+        let book = create_book_at(std::path::Path::new(&base), "Plan", "novelist-uk", "First").unwrap();
+        let rel = list_docs(book.root.clone()).unwrap()[0].path.clone();
+        let before = std::fs::read(std::path::Path::new(&book.root).join(&rel)).unwrap();
+        let initial = chapter_plan(book.root.clone(), rel.clone()).unwrap();
+        let plan = ChapterPlan {synopsis:"Міра знаходить лист".into(),stage:"revision".into(),goal:2000};
+        save_chapter_plan(book.root.clone(), rel.clone(), plan.clone(), initial.clone()).unwrap();
+        assert_eq!(std::fs::read(std::path::Path::new(&book.root).join(&rel)).unwrap(), before);
+        assert!(save_chapter_plan(book.root.clone(), rel.clone(), initial.clone(), initial).unwrap_err().contains("PLAN_CONFLICT"));
+        let renamed = rename_doc(book.root.clone(), rel, "Renamed".into()).unwrap();
+        assert_eq!(chapter_plan(book.root.clone(), renamed.clone()).unwrap(), plan);
+        let next = new_doc(book.root.clone(), "Second".into()).unwrap();
+        let reordered = reorder_docs(book.root.clone(), vec![next,renamed]).unwrap();
+        assert_eq!(chapter_plan(book.root.clone(), reordered[1].clone()).unwrap(), plan);
+    }
+
+    #[test]
+    fn chapter_plan_validates_paths_limits_and_supports_markdown() {
+        let root = tmp_root("chapter-plan-md");
+        let store = ProjectStore::init(std::path::Path::new(&root), "novelist-uk", "uk").unwrap();
+        let rel = "manuscript/one.md".to_string();
+        let raw = "---\r\ntitle: One\r\n---\r\n# Початок\r\nТекст";
+        std::fs::write(store.root.join(&rel),raw).unwrap();
+        let initial = chapter_plan(root.clone(),rel.clone()).unwrap();
+        let mut plan = initial.clone(); plan.goal = 300;
+        save_chapter_plan(root.clone(),rel.clone(),plan.clone(),initial).unwrap();
+        assert_eq!(chapter_plan(root.clone(),rel.clone()).unwrap(),plan);
+        assert_eq!(std::fs::read_to_string(store.root.join(&rel)).unwrap(),raw);
+        for invalid in [ChapterPlan{goal:1_000_001,..plan.clone()},ChapterPlan{stage:"oops".into(),..plan.clone()},ChapterPlan{synopsis:"x".repeat(10001),..plan.clone()}] {
+            assert!(save_chapter_plan(root.clone(),rel.clone(),invalid,plan.clone()).is_err());
+        }
+        assert!(chapter_plan(root.clone(),"../outside.txt".into()).is_err());
+        assert_eq!(chapter_plan(root,rel).unwrap(),plan);
+    }
+
     #[test]
     fn wiki_link_rename_preserves_delimiters_aliases_crlf_and_previous_text() {
         let root = tmp_root("wiki-link-exact");

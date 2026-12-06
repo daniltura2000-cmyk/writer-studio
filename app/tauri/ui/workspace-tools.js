@@ -48,7 +48,36 @@
     return ({'щ':'o', 'з':'p', 'а':'f', 'ы':'s', 'і':'s'})[key] || key;
   }
 
-  const tools = {fuzzyScore, rankEntries, findPattern, findMatches, shortcutKey};
+  function chapterOutline(body) {
+    const rows = [], lines = String(body).split('\n');
+    let offset = 0, fence = null;
+    for (let line = 0; line < lines.length; line++) {
+      const raw = lines[line], text = raw.replace(/\r$/, '');
+      const marker = /^ {0,3}(`{3,}|~{3,})(.*)$/.exec(text);
+      if (fence) {
+        if (marker && marker[1][0] === fence[0] && marker[1].length >= fence.length && !marker[2].trim()) fence = null;
+      } else if (marker) { fence = marker[1]; }
+      else {
+        const atx = /^ {0,3}(#{1,6})[ \t]+(.+?)\s*$/.exec(text);
+        const underline = line + 1 < lines.length && /^ {0,3}(=+|-+)[ \t]*\r?$/.exec(lines[line + 1]);
+        if (atx) rows.push({title:atx[2].replace(/[ \t]+#+[ \t]*$/, '').trim(), level:atx[1].length, offset, line, scene:false});
+        else if (text.trim() && !/^\s*([-*_])(?:\s*\1){2,}\s*$/.test(text) && underline) {
+          rows.push({title:text.trim(), level:underline[1][0] === '=' ? 1 : 2, offset, line, scene:false});
+          offset += raw.length + 1; line++;
+          offset += lines[line].length + 1; continue;
+        } else if (/^ {0,3}([-*_])(?:\s*\1){2,}\s*$/.test(text)) {
+          rows.push({title:'', level:1, offset, line, scene:true});
+        }
+      }
+      offset += raw.length + 1;
+    }
+    return rows;
+  }
+  function writingProgress(body, goal = 0) {
+    const words = (String(body).match(/\S+/g) || []).length;
+    return {words, minutes:Math.ceil(words / 200), percent:goal > 0 ? Math.min(100, Math.floor(words * 100 / goal)) : 0};
+  }
+  const tools = {fuzzyScore, rankEntries, findPattern, findMatches, shortcutKey, chapterOutline, writingProgress};
   if (typeof module !== 'undefined' && module.exports) module.exports = tools;
   else host.WriterTools = tools;
 })(globalThis);

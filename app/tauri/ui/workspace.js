@@ -46,7 +46,8 @@
       ['export_txt', '', () => $('exportTxt').click(), !!root],
       ['export_epub', '', () => $('exportEpub').click(), !!root],
       ['history', '', () => { showStudio(); if ($('historyPanel').classList.contains('hidden')) $('btnHistory').click(); }, !!currentDoc],
-    ].filter(([, , , enabled]) => enabled).map(([key, detail, run]) => ({title:tr(key), detail, run}));
+    ].filter(([, , , enabled]) => enabled).map(([key, detail, run]) => ({title:tr(key), detail, run}))
+      .concat(window.chapterTools?.commands?.() || []);
   }
   function renderResults() {
     const selected = filtered[active];

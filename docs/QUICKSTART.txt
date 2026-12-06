@@ -1,4 +1,4 @@
-Writer Studio 0.2 — Windows
+Writer Studio 0.6 — Windows
 
 PORTABLE VERSION
 Extract the whole folder and run WriterStudio.exe.
@@ -19,5 +19,16 @@ Close Writer Studio before replacing its executable.
 Keep your saves folder. A new portable archive contains no personal books.
 
 The interface supports English, Ukrainian and Russian.
+
+CHAPTER TOOLS
+Chapter outline lists # headings and *** scene breaks. Click to jump.
+Chapter plan and goal contains your synopsis, writing stage and word target.
+Choose Save plan to store it with the book; prose stays in plain TXT.
+The status bar shows estimated reading time and chapter goal progress.
+Click it to open the plan. A goal of 0 disables the target.
+The target measures total chapter length, not daily writing.
+Unsaved plans are recovered from this computer's application profile.
+Copy the whole book folder including .skri when moving a saved plan.
+
 Windows 10/11 x64 and Microsoft Edge WebView2 are required.
 Rust and Node are not required to use the program.

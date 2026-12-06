@@ -187,6 +187,7 @@
       localStorage.setItem("skri.lastdoc:" + root, currentDoc.path);
     }
     window.workspaceApi?.remapPaths?.(renames);
+    window.chapterTools?.remapPaths?.(renames);
     renderTabs();
   }
 
