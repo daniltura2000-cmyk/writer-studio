@@ -466,6 +466,17 @@ pub fn add_dossier(
     kind: String,
     notes: String,
 ) -> CmdResult<()> {
+    persist_dossier(root, name, aliases, kind, notes, true)
+}
+
+/// Saving the editor form is an explicit replacement, including empty notes.
+/// Accepting a name variant still uses add_dossier and preserves existing notes.
+#[tauri::command]
+pub fn save_dossier(root: String, name: String, aliases: Vec<String>, kind: String, notes: String) -> CmdResult<()> {
+    persist_dossier(root, name, aliases, kind, notes, false)
+}
+
+fn persist_dossier(root: String, name: String, aliases: Vec<String>, kind: String, notes: String, preserve_empty: bool) -> CmdResult<()> {
     let store = open(&root)?;
     // Перезапис іде по імені: беремо фактичну канонічну форму з БД
     // (без урахування регістру — lower() у SQLite ASCII-only, тому
@@ -503,7 +514,7 @@ pub fn add_dossier(
     // Так «Прийняти варіант» у name-drift додає псевдонім, не стираючи
     // текст досьє автора. Явно передані нотатки (навіть порожні у формі
     // редагування з непорожнім полем) поводяться як раніше.
-    let notes = if notes.trim().is_empty() && exists {
+    let notes = if preserve_empty && notes.trim().is_empty() && exists {
         existing_dossier_notes(&store, &resolved).unwrap_or_else(|| notes)
     } else {
         notes
@@ -521,6 +532,15 @@ pub fn add_dossier(
     bible::sync_bible(&store).map_err(|e| e.to_string())?;
     indexer::scan_project(&store).map_err(|e| e.to_string())?;
     Ok(())
+}
+
+/// Preserve the editor's version separately when the original changed outside
+/// the application. The original file is never written by this command.
+#[tauri::command]
+pub fn save_doc_copy(root: String, title: String, body: String) -> CmdResult<DocBody> {
+    let rel = new_doc(root.clone(), title)?;
+    write_doc(root.clone(), rel.clone(), body)?;
+    read_doc(root, rel)
 }
 
 /// Style-перевірки рукопису (повтори, довгі речення, канцелярит тощо).
@@ -1049,6 +1069,35 @@ pub fn run_checks(root: String) -> CmdResult<CheckReport> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn dossier_form_can_clear_notes_without_breaking_variant_preservation() {
+        let root = tmp_root("dossier-clear");
+        let _store = ProjectStore::init(std::path::Path::new(&root), "novelist-uk", "uk").unwrap();
+        save_dossier(root.clone(), "Міра".into(), vec![], "character".into(), "Важливі нотатки.".into()).unwrap();
+        add_dossier(root.clone(), "Міра".into(), vec!["Мірочка".into()], "character".into(), "".into()).unwrap();
+        assert!(run_bible(root.clone()).unwrap().into_iter().find(|c| c.canonical=="Міра").unwrap().notes.contains("Важливі нотатки."));
+        save_dossier(root.clone(), "Міра".into(), vec!["Мірочка".into()], "character".into(), "".into()).unwrap();
+        let card = run_bible(root).unwrap().into_iter().find(|c| c.canonical=="Міра").unwrap();
+        assert!(card.notes.trim().is_empty());
+        assert!(card.aliases.contains(&"Мірочка".into()));
+    }
+
+    #[test]
+    fn conflict_copy_preserves_external_text_and_all_editor_characters() {
+        let base = std::path::PathBuf::from(tmp_root("conflict-copy"));
+        let book = create_book_at(&base, "Копії", "novelist-uk", "Глава 1").unwrap();
+        let original = list_docs(book.root.clone()).unwrap()[0].path.clone();
+        let file = std::path::Path::new(&book.root).join(&original);
+        std::fs::write(&file, "Зовнішні правки.").unwrap();
+        let editor = "\n\nМій текст 👩‍💻\n---\nНе службові поля.\n";
+        assert_eq!(save_doc_checked(book.root.clone(), original.clone(), editor.into(), "".into()).unwrap_err(), "EXTERNAL_CHANGE");
+        let copy = save_doc_copy(book.root.clone(), "Глава 1 (копія)".into(), editor.into()).unwrap();
+        assert_ne!(copy.path, original);
+        assert!(copy.path.ends_with(".txt"));
+        assert_eq!(copy.body, editor);
+        assert_eq!(std::fs::read_to_string(file).unwrap(), "Зовнішні правки.");
+        assert_eq!(list_docs(book.root).unwrap().len(), 2);
+    }
     #[test]
     fn portable_books_use_named_folders_and_plain_txt_chapters() {
         let base = std::path::PathBuf::from(tmp_root("portable-books"));

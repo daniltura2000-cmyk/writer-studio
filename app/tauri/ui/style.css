@@ -562,6 +562,9 @@ nav .tab { font-size:13px; min-height:38px; }
 @media(max-width:1100px) { .book-name { max-width:160px; } #side{width:290px;min-width:290px;} #editor{padding:28px;font-size:18px;} }
 
 #projState { display:none; }
+#saveState { min-width:0; overflow-wrap:anywhere; }
+#statusbar { flex-wrap:wrap; }
+#btnSave, #btnSaveCopy { flex-shrink:0; }
 #libraryLang { background:var(--bg); color:var(--ink); padding:8px; border:1px solid var(--line); border-radius:8px; margin-left:auto; }
 
 .kdate-form { margin-top:10px; color:var(--ink-soft); font-size:12px; }

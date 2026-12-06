@@ -740,6 +740,12 @@ for (const [l, text] of Object.entries({
   en: { pub_date_label: "Publication date", apply_date: "Save date", cancel_action: "Cancel" },
 })) Object.assign(I18N[l], text);
 
+for (const [l, text] of Object.entries({
+  ru: { save_copy: "Сохранить копию", copy_title: "{title} (копия)", external_change: "Файл изменён вне редактора. Твой текст сохранён в черновике восстановления. Нажми «Сохранить копию», чтобы сохранить обе версии." },
+  uk: { save_copy: "Зберегти копію", copy_title: "{title} (копія)", external_change: "Файл змінено поза редактором. Твій текст збережено в чернетці відновлення. Натисни «Зберегти копію», щоб зберегти обидві версії." },
+  en: { save_copy: "Save a copy", copy_title: "{title} (copy)", external_change: "This file changed outside the editor. Your text is in the recovery draft. Choose Save a copy to keep both versions." },
+})) Object.assign(I18N[l], text);
+
 let lang = localStorage.getItem("skri.lang") || (navigator.language || "uk").slice(0, 2);
 if (!I18N[lang]) lang = "uk";
 
@@ -962,6 +968,7 @@ function resetProjectState() {
   $("docMeta").textContent = "";
   $("saveState").textContent = "";
   $("saveState").className = "note";
+  $("btnSaveCopy").classList.add("hidden");
   $("editorEmpty").classList.remove("hidden");
   $("docList").innerHTML = "";
   $("searchResults").innerHTML = "";
@@ -1162,14 +1169,26 @@ async function openDoc(path) {
   currentDoc = d;
   localStorage.setItem("skri.lastdoc:" + root, path);
   dirty = false;
+  recoveryConflict = false;
+  $("btnSaveCopy").classList.add("hidden");
   $("editor").value = d.body.replace(/\r\n/g, "\n");
   try {
     const draft = JSON.parse(localStorage.getItem(draftKey()) || "null");
-    if (draft && draft.body !== editor.value && confirm(t("draft_restore"))) { editor.value = draft.body; dirty = true; }
+    if (draft && typeof draft.body === "string" && draft.body !== editor.value) {
+      if (confirm(t("draft_restore"))) {
+        editor.value = draft.body;
+        dirty = true;
+        recoveryConflict = draftConflictsWithDisk(draft, d.body);
+        if (!recoveryConflict) scheduleAutosave();
+      }
+      else localStorage.removeItem(draftKey());
+    }
   } catch { /* malformed recovery data must not block opening */ }
   $("docTitle").textContent = d.title;
   renderDocMeta(d);
-  $("saveState").textContent = "";
+  $("saveState").textContent = recoveryConflict ? t("external_change") : "";
+  $("saveState").className = recoveryConflict ? "note err" : "note";
+  $("btnSaveCopy").classList.toggle("hidden", !recoveryConflict);
   $("editorEmpty").classList.add("hidden");
   updateCounts();
   document.querySelectorAll(".doc").forEach((b) => b.classList.toggle("sel", b.dataset.path === path));
@@ -1178,11 +1197,18 @@ async function openDoc(path) {
 
 const editor = $("editor");
 let docRequest = 0;
+let recoveryConflict = false;
+function draftConflictsWithDisk(draft, diskBody) {
+  const normalize = body => body.replace(/\r\n/g, "\n");
+  // Drafts made by older versions did not retain their base. Prefer keeping
+  // both versions over treating a possibly external edit as our own base.
+  return typeof draft.base_body !== "string" || normalize(draft.base_body) !== normalize(diskBody);
+}
 function draftKey(doc = currentDoc, project = root) { return "skri.draft:" + project + "|" + doc.path; }
 function rememberDraft() {
   if (!currentDoc) return;
   try {
-    localStorage.setItem(draftKey(), JSON.stringify({ body: editor.value, updated: Date.now() }));
+    localStorage.setItem(draftKey(), JSON.stringify({ body: editor.value, base_body: recoveryConflict ? null : currentDoc.body, updated: Date.now() }));
     $("saveState").textContent = t("draft_saved");
   } catch { $("saveState").textContent = t("draft_failed"); }
 }
@@ -1197,9 +1223,9 @@ async function leaveDraft() {
 let autosaveTimer;
 function scheduleAutosave() {
   clearTimeout(autosaveTimer);
-  const doc = currentDoc, gen = projGen;
+  const path = currentDoc?.path, gen = projGen, request = docRequest;
   autosaveTimer = setTimeout(() => {
-    if (doc !== currentDoc || gen !== projGen || !dirty) return;
+    if (path !== currentDoc?.path || gen !== projGen || request !== docRequest || !dirty) return;
     if (saving) { scheduleAutosave(); return; }
     saveDoc(true);
   }, 900);
@@ -1222,26 +1248,34 @@ function updateCounts() {
 let saving = false;
 async function saveDoc(automatic = false) {
   if (!currentDoc || saving) return false;
+  if (recoveryConflict) {
+    if (!automatic) alert(t("external_change"));
+    return false;
+  }
   if (currentDoc.project_root && !sameRoot(currentDoc.project_root, root)) return false;
-  const doc = currentDoc, project = root, body = editor.value, gen = projGen;
+  const doc = currentDoc, project = root, body = editor.value, gen = projGen, request = docRequest;
   saving = true;
   $("btnSave").disabled = true;
   try {
     const r = await cmdq("save_doc_checked", { root: project, rel: doc.path, body, expected_body: doc.body });
+    if (gen !== projGen || request !== docRequest || currentDoc?.path !== doc.path) return false;
     if (r.err != null) {
       const message = r.err.includes("EXTERNAL_CHANGE") ? t("external_change") : t("err_cmd") + "\n" + r.err;
       $("saveState").textContent = message;
       $("saveState").className = "note err";
+      $("btnSaveCopy").classList.remove("hidden");
       if (!automatic) alert(message);
       return false;
     }
     const check = await cmdq("read_doc", { root: project, rel: doc.path });
+    if (gen !== projGen || request !== docRequest || currentDoc?.path !== doc.path) return false;
     if (check.err != null || check.ok.body.replace(/\r\n/g, "\n") !== body) {
       $("saveState").textContent = t("save_mismatch");
       return false;
     }
-    if (gen !== projGen || currentDoc !== doc) return false;
+    if (gen !== projGen || request !== docRequest || currentDoc?.path !== doc.path) return false;
     currentDoc = check.ok;
+    $("btnSaveCopy").classList.add("hidden");
     dirty = editor.value !== body;
     if (dirty) rememberDraft(); else localStorage.removeItem(draftKey());
     $("saveState").className = "note";
@@ -1351,7 +1385,7 @@ $("dosSave").onclick = async () => {
   const notes = $("dosNotes").value;
   $("dosSave").disabled = true;
   try {
-    await cmd("add_dossier", { name, aliases, kind, notes });
+    await cmd("save_dossier", { name, aliases, kind, notes });
     $("dossierForm").classList.add("hidden");
     dosEditing = null;
     await loadBible(); // список карток після reindex+sync_bible
@@ -2224,3 +2258,28 @@ window.addEventListener("keydown", event => {
   if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last.focus(); }
   else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first.focus(); }
 });
+
+$("btnSaveCopy").onclick = async () => {
+  if (!currentDoc || saving) return;
+  const original = currentDoc, gen = projGen, request = docRequest, project = root, body = editor.value;
+  const title = t("copy_title", { title: original.title });
+  saving = true;
+  $("btnSaveCopy").disabled = true;
+  try {
+    const copy = await cmd("save_doc_copy", { root: project, title, body });
+    if (gen !== projGen || request !== docRequest || currentDoc?.path !== original.path) return;
+    // Only clear the old recovery draft once a complete new file exists.
+    localStorage.removeItem(draftKey(original, project));
+    currentDoc = copy;
+    recoveryConflict = false;
+    dirty = editor.value !== body;
+    localStorage.setItem("skri.lastdoc:" + root, copy.path);
+    $("docTitle").textContent = copy.title;
+    renderDocMeta(copy);
+    $("saveState").className = "note";
+    $("saveState").textContent = dirty ? t("draft_saved") : t("saved_at", { t: new Date().toLocaleTimeString([], {hour:"2-digit", minute:"2-digit"}) });
+    $("btnSaveCopy").classList.add("hidden");
+    if (dirty) { rememberDraft(); scheduleAutosave(); }
+    await loadDocs();
+  } finally { saving = false; $("btnSaveCopy").disabled = false; }
+};

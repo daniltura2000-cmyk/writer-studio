@@ -41,6 +41,8 @@ fn main() {
             commands::get_alerts_meta,
             commands::new_doc,
             commands::add_dossier,
+            commands::save_dossier,
+            commands::save_doc_copy,
             commands::run_style,
             commands::ollama_status,
         ])
