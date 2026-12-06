@@ -26,7 +26,8 @@
       // переклад
       tp_need_doc: "Спершу відкрий главу ліворуч — перекладаємо текст глави.",
       tp_src_lang: "З мови", tp_dst_lang: "На мову",
-      tp_mt_generate: "Згенерувати машинний переклад",
+      tp_mt_generate: "Перекласти порожні сегменти",
+      tp_mt_skipped: "Наявних перекладів збережено: {n}",
       tp_mt_running: "Перекладаю…",
       tp_mt_report: "Перекладено сегментів: {n} · порушень глосарію: {v}",
       tp_mt_errors: "Помилок: {n}",
@@ -71,8 +72,9 @@
       tp_tab_vars: "Переменные", tp_tab_episode: "Эпизод",
       tp_need_doc: "Сначала открой главу слева — переводим текст главы.",
       tp_src_lang: "С языка", tp_dst_lang: "На язык",
-      tp_mt_generate: "Сгенерировать машинный перевод",
-      tp_mt_running: "Переводжу…",
+      tp_mt_generate: "Перевести пустые сегменты",
+      tp_mt_skipped: "Существующих переводов сохранено: {n}",
+      tp_mt_running: "Перевожу…",
       tp_mt_report: "Переведено сегментов: {n} · нарушений глоссария: {v}",
       tp_mt_errors: "Ошибок: {n}",
       tp_trans_empty: "Сегментов нет — сохрани текст главы (пустые строки разделяют абзацы).",
@@ -112,7 +114,8 @@
       tp_tab_vars: "Variables", tp_tab_episode: "Episode",
       tp_need_doc: "Open a chapter on the left first — we translate the chapter text.",
       tp_src_lang: "From", tp_dst_lang: "To",
-      tp_mt_generate: "Generate machine translation",
+      tp_mt_generate: "Translate empty segments",
+      tp_mt_skipped: "Existing translations preserved: {n}",
       tp_mt_running: "Translating…",
       tp_mt_report: "Segments translated: {n} · glossary violations: {v}",
       tp_mt_errors: "Errors: {n}",
@@ -303,11 +306,12 @@
       transNote(tr("tp_need_doc"));
       return;
     }
-    const rel = currentDoc.path;
+    const rel = currentDoc.path, project = root, target = trans.target;
     const req = ++trans.request;
+    trans.segs = []; renderTranslate();
     transNote("");
-    const r = await cmdq("translation_segments", { rel, target_lang: trans.target });
-    if (req !== trans.request || !currentDoc || currentDoc.path !== rel) return;
+    const r = await cmdq("translation_segments", { root: project, rel, target_lang: target });
+    if (req !== trans.request || root !== project || !currentDoc || currentDoc.path !== rel) return;
     if (r.err != null) { trans.segs = []; renderTranslate(); transNote(tr("tp_trans_err"), "err"); return; }
     trans.segs = Array.isArray(r.ok) ? r.ok : [];
     trans.report = null;
@@ -317,22 +321,38 @@
 
   async function runMt() {
     if (!currentDoc || !currentDoc.path) { transNote(tr("tp_need_doc")); return; }
-    const rel = currentDoc.path;
+    const rel = currentDoc.path, project = root, source = trans.source, target = trans.target;
     const req = ++trans.request;
     const btn = $("tpPane-translate").querySelector(".tp-mt-btn");
+    let locked = [];
     if (btn) { btn.disabled = true; btn.textContent = tr("tp_mt_running"); }
     try {
-      const r = await cmdq("translation_mt", { rel, source_lang: trans.source, target_lang: trans.target });
-      if (req !== trans.request || !currentDoc || currentDoc.path !== rel) return;
+      if (dirty && !(await saveDoc())) return;
+      const valid = () => req === trans.request && root === project && currentDoc?.path === rel;
+      if (!valid()) return;
+      // Preserve manual text still in the segment editors before inference.
+      for (const row of $("tpSegs").children) {
+        const seg = trans.segs.find(s => String(s.id) === row.dataset.segId);
+        const ta = row.querySelector(".tp-seg-text");
+        if (seg && ta && ta.value !== seg.translated_text) {
+          if (!(await setSegment(seg, ta.value, "draft", row)) || !valid()) return;
+        }
+      }
+      locked = ["textarea", "select", "button"].flatMap(tag => [...$("tpSegs").querySelectorAll(tag)]);
+      locked.forEach(control => {control.disabled = true;});
+      const r = await cmdq("translation_mt", { root: project, rel, source_lang: source, target_lang: target });
+      if (!valid()) return;
       if (r.err != null) { transNote(String(r.err), "err"); return; }
       const rep = r.ok || {};
       trans.segs = Array.isArray(rep.segments) ? rep.segments : trans.segs;
       trans.report = rep;
       renderTranslate();
       let note = tr("tp_mt_report", { n: rep.translated ?? 0, v: rep.violations ?? 0 });
-      if (rep.errors && rep.errors.length) note += " · " + tr("tp_mt_errors", { n: rep.errors.length });
+      if (rep.skipped) note += " · " + tr("tp_mt_skipped", {n:rep.skipped});
+      if (rep.errors && rep.errors.length) note += " · " + tr("tp_mt_errors", { n: rep.errors.length }) + ": " + rep.errors.slice(0, 3).join("; ");
       transNote(note);
     } finally {
+      locked.forEach(control => {control.disabled = false;});
       const b2 = $("tpPane-translate").querySelector(".tp-mt-btn");
       if (b2) { b2.disabled = false; b2.textContent = tr("tp_mt_generate"); }
     }
@@ -373,10 +393,10 @@
       }
       meta.appendChild(sel);
       const accept = el("button", "compact tp-accept", tr("tp_accept"));
-      accept.onclick = () => setSegment(seg, ta.value, "human");
+      accept.onclick = () => setSegment(seg, ta.value, "human", row);
       const approve = el("button", "compact tp-approve", tr("tp_approve"));
-      approve.onclick = () => setSegment(seg, ta.value, "approved");
-      sel.onchange = () => setSegment(seg, ta.value, sel.value);
+      approve.onclick = () => setSegment(seg, ta.value, "approved", row);
+      sel.onchange = () => setSegment(seg, ta.value, sel.value, row);
       meta.append(accept, approve);
       dst.appendChild(meta);
       grid.appendChild(dst);
@@ -385,13 +405,27 @@
     });
   }
 
-  async function setSegment(seg, text, status) {
+  async function setSegment(seg, text, status, row) {
+    if (row.dataset.saving) return false;
+    const project = root, path = currentDoc?.path, target = trans.target;
+    row.dataset.saving = "true";
+    const controls = [...row.querySelectorAll("button"), ...row.querySelectorAll("select"), ...row.querySelectorAll("textarea")];
+    controls.forEach(el => {el.disabled = true;});
     try {
-      await cmd("translation_set", { segment_id: seg.id, text, status });
-    } catch { /* помилку вже показав cmd() */ }
-    const local = trans.segs.find((s) => s.id === seg.id);
-    if (local) { local.status = status; if (text != null) local.translated_text = text; }
-    renderTranslate(); // оптимістично; свіжі дані — при наступному відкритті
+      await cmd("translation_set", { root: project, segment_id: seg.id, text, status });
+      if (project !== root || path !== currentDoc?.path || target !== trans.target || !trans.segs.includes(seg)) return false;
+      seg.status = status; seg.translated_text = text;
+      const badge = row.querySelector(".tp-status");
+      badge.className = "tp-status st-" + status; badge.textContent = tr(statusKey[status]);
+      row.querySelector(".tp-status-sel").value = status;
+      return true;
+    } catch {
+      row.querySelector(".tp-status-sel").value = seg.status;
+      return false; // cmd showed the error; keep every textarea intact.
+    } finally {
+      delete row.dataset.saving;
+      controls.forEach(el => {el.disabled = false;});
+    }
   }
 
   /* ================= 2. КАТАЛОГ МОДЕЛЕЙ ================= */
@@ -650,7 +684,15 @@
   /* ================= зв'язування з подіями ================= */
   function reRenderActive() {
     if (!panel || panel.classList.contains("hidden")) return;
-    if (activeTab === "translate") renderTranslate();
+    if (activeTab === "translate") {
+      const drafts = new Map([...$("tpSegs").children].map(row =>
+        [row.dataset.segId, row.querySelector(".tp-seg-text")?.value]));
+      renderTranslate();
+      for (const row of $("tpSegs").children) {
+        const draft = drafts.get(row.dataset.segId), ta = row.querySelector(".tp-seg-text");
+        if (ta && draft !== undefined) ta.value = draft;
+      }
+    }
     if (activeTab === "models" && cache.catalog) renderModels();
     if (activeTab === "barks" && cache.barks) renderBarks();
     if (activeTab === "vars" && cache.vars) renderVars();
@@ -658,6 +700,8 @@
   }
 
   window.addEventListener("writer-document-changed", () => {
+    trans.request++;
+    trans.segs = []; trans.report = null;
     if (!panel || panel.classList.contains("hidden")) return;
     if (activeTab === "translate") loadTranslate();
   });

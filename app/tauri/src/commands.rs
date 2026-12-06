@@ -87,6 +87,81 @@ pub struct EpisodeReport {
 
 type CmdResult<T> = Result<T, String>;
 
+#[derive(serde::Serialize)]
+pub struct TranslationSegmentDto {
+    id: i64,
+    doc_path: String,
+    para_idx: i64,
+    source_text: String,
+    translated_text: String,
+    status: String,
+    violations: Vec<String>,
+}
+
+impl From<skri_core::translate::Segment> for TranslationSegmentDto {
+    fn from(s: skri_core::translate::Segment) -> Self {
+        Self {id:s.id, doc_path:s.doc_path, para_idx:s.para_idx, source_text:s.source_text,
+            translated_text:s.translated_text, status:s.status, violations:s.violations}
+    }
+}
+
+fn translation_language(lang: &str) -> CmdResult<()> {
+    if lang.is_empty() || lang.len() > 32 || !lang.split('-').all(|part|
+        !part.is_empty() && part.chars().all(|c| c.is_ascii_alphanumeric())) {
+        return Err("некоректний код мови".into());
+    }
+    Ok(())
+}
+
+#[tauri::command(rename_all = "snake_case")]
+pub fn translation_segments(root: String, rel: String, target_lang: String) -> CmdResult<Vec<TranslationSegmentDto>> {
+    translation_language(&target_lang)?;
+    let store = open(&root)?;
+    let rel = rel.replace('\\', "/");
+    document_path(&store, &rel)?;
+    Ok(skri_core::translate::prepare(&store, &rel, &target_lang)
+        .map_err(|e| e.to_string())?.into_iter().map(Into::into).collect())
+}
+
+#[derive(serde::Serialize)]
+pub struct TranslationMtDto {
+    translated: usize,
+    skipped: usize,
+    violations: usize,
+    errors: Vec<String>,
+    segments: Vec<TranslationSegmentDto>,
+}
+
+// HTTP inference must not block the native event loop. Open SQLite on the
+// worker as well: ProjectStore's connection is not shared across threads.
+#[tauri::command(rename_all = "snake_case")]
+pub async fn translation_mt(root: String, rel: String, source_lang: String, target_lang: String) -> CmdResult<TranslationMtDto> {
+    translation_language(&source_lang)?;
+    translation_language(&target_lang)?;
+    if source_lang.eq_ignore_ascii_case(&target_lang) {return Err("оберіть різні мови".into());}
+    tauri::async_runtime::spawn_blocking(move || {
+        let store = open(&root)?;
+        let rel = rel.replace('\\', "/");
+        document_path(&store, &rel)?;
+        let report = skri_core::translate::run_mt(&store, &rel, &source_lang, &target_lang)
+            .map_err(|e| e.to_string())?;
+        let segments = skri_core::translate::prepare(&store, &rel, &target_lang)
+            .map_err(|e| e.to_string())?.into_iter().map(Into::into).collect();
+        Ok(TranslationMtDto {translated:report.translated, skipped:report.skipped,
+            violations:report.violations, errors:report.errors, segments})
+    }).await.map_err(|e| e.to_string())?
+}
+
+#[tauri::command(rename_all = "snake_case")]
+pub fn translation_set(root: String, segment_id: i64, text: String, status: String) -> CmdResult<()> {
+    let store = open(&root)?;
+    let path: String = store.conn().query_row(
+        "SELECT doc_path FROM trans_segments WHERE id=?1", [segment_id], |row| row.get(0))
+        .map_err(|_| "сегмент перекладу не знайдено".to_string())?;
+    document_path(&store, &path)?;
+    skri_core::translate::set_translation(&store, segment_id, &text, &status).map_err(|e| e.to_string())
+}
+
 fn open(root: &str) -> CmdResult<ProjectStore> {
     ProjectStore::open(std::path::Path::new(root)).map_err(|e| format!("не вдалося відкрити проєкт: {e}"))
 }
@@ -1288,12 +1363,11 @@ fn rename_documents_keys(
     let mut all: serde_json::Map<String, serde_json::Value> =
         serde_json::from_str(&raw).map_err(|e| format!("пошкоджений documents.json: {e}"))?;
     let mut changed = false;
-    for (from, to) in moves {
-        if let Some(value) = all.remove(from.as_str()) {
-            all.insert(to.clone(), value);
-            changed = true;
-        }
-    }
+    // Stage all values before reinsertion: reordering equal-titled chapters
+    // can swap paths, so inserting early would overwrite the next source.
+    let staged: Vec<_> = moves.iter().filter_map(|(from, to)|
+        all.remove(from.as_str()).map(|value| (to.clone(), value))).collect();
+    for (to, value) in staged { all.insert(to, value); changed = true; }
     if changed {
         let temp = path.with_extension("json.saving");
         let pretty = serde_json::to_string_pretty(&all)
@@ -1316,11 +1390,15 @@ fn update_wiki_links(
     skip_rel: &str,
 ) -> CmdResult<()> {
     let old_lower: Vec<String> = old_keys.iter().map(|k| k.to_lowercase()).collect();
+    let canonical_root = root.canonicalize().map_err(|e| e.to_string())?;
     for rel in walk_docs(root) {
         if rel == skip_rel {
             continue;
         }
         let abs = root.join(&rel);
+        if !abs.canonicalize().map(|path| path.starts_with(&canonical_root)).unwrap_or(false) {
+            continue; // never rewrite a linked file outside this book
+        }
         let raw = match std::fs::read_to_string(&abs) {
             Ok(x) => x,
             Err(_) => continue,
@@ -1340,14 +1418,26 @@ fn update_wiki_links(
                 Some((_, alias)) => format!("{new_title}|{alias}"),
                 None => new_title.to_string(),
             };
-            out.push_str(&format!("[[{new_inner}]]"));
-            last = e + 2;
+            // s/e delimit the content, not the surrounding [[ and ]].
+            out.push_str(&new_inner);
+            last = e;
             changed = true;
         }
         if changed {
             out.push_str(&raw[last..]);
-            std::fs::write(&abs, &out)
+            let stamp = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH)
+                .map_err(|e| e.to_string())?.as_nanos();
+            let backups = root.join(".skri/backups");
+            std::fs::create_dir_all(&backups).map_err(|e| e.to_string())?;
+            let stem = abs.file_stem().unwrap_or_default().to_string_lossy();
+            let ext = abs.extension().unwrap_or_default().to_string_lossy();
+            std::fs::write(backups.join(format!("{stamp}-{stem}.{ext}")), &raw)
+                .map_err(|e| format!("не вдалося зберегти попередній текст {rel}: {e}"))?;
+            let temporary = abs.with_extension(format!("{stamp}.saving"));
+            std::fs::write(&temporary, &out)
                 .map_err(|e| format!("не вдалося оновити посилання у {rel}: {e}"))?;
+            std::fs::rename(temporary, &abs)
+                .map_err(|e| format!("не вдалося завершити оновлення посилань у {rel}: {e}"))?;
         }
     }
     Ok(())
@@ -1562,6 +1652,7 @@ pub fn rename_doc(root: String, path: String, new_title: String) -> CmdResult<St
             let _ = std::fs::remove_file(&doc);
         }
     }
+    skri_core::translate::remap_paths(&store, &[(rel.clone(), new_rel.clone())]).map_err(|e| e.to_string())?;
     update_wiki_links(&store.root, &old_keys, &clean, &new_rel)?;
     store.reindex().map_err(|e| e.to_string())?;
     Ok(new_rel)
@@ -1671,6 +1762,7 @@ pub fn reorder_docs(root: String, paths: Vec<String>) -> CmdResult<Vec<String>> 
         .zip(plan.iter().map(|(_, _, _, nr)| nr.clone()))
         .collect();
     rename_documents_keys(&store.root, &moves)?;
+    skri_core::translate::remap_paths(&store, &moves).map_err(|e| e.to_string())?;
     store.reindex().map_err(|e| e.to_string())?;
     Ok(plan.into_iter().map(|(_, _, _, nr)| nr).collect())
 }
@@ -1726,6 +1818,71 @@ pub fn backlinks(root: String, path: String) -> CmdResult<Vec<BacklinkDto>> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn wiki_link_rename_preserves_delimiters_aliases_crlf_and_previous_text() {
+        let root = tmp_root("wiki-link-exact");
+        let store = ProjectStore::init(std::path::Path::new(&root), "novelist-uk", "uk").unwrap();
+        let rel = "manuscript/02.md";
+        let raw = "---\r\ntitle: Other\r\n---\r\n\r\nЗміна [[стара|лейбл]] та [[Стара]]; [[Інша]].\r\n";
+        std::fs::write(store.root.join(rel), raw).unwrap();
+        update_wiki_links(&store.root, &["Стара".into()], "Нова", "manuscript/01.md").unwrap();
+        assert_eq!(std::fs::read_to_string(store.root.join(rel)).unwrap(),
+            "---\r\ntitle: Other\r\n---\r\n\r\nЗміна [[Нова|лейбл]] та [[Нова]]; [[Інша]].\r\n");
+        let backups = std::fs::read_dir(store.root.join(".skri/backups")).unwrap();
+        assert!(backups.flatten().any(|entry| std::fs::read_to_string(entry.path()).ok().as_deref() == Some(raw)));
+    }
+
+    #[test]
+    fn equal_titled_chapter_reorder_keeps_metadata_and_translations_with_the_text() {
+        let base = tmp_root("translation-reorder-cycle");
+        let book = create_book_at(std::path::Path::new(&base), "Cycle", "novelist-uk", "Same").unwrap();
+        let a = list_docs(book.root.clone()).unwrap()[0].path.clone();
+        let b = new_doc(book.root.clone(), "Same".into()).unwrap();
+        write_doc(book.root.clone(), a.clone(), "Перша".into()).unwrap();
+        write_doc(book.root.clone(), b.clone(), "Друга".into()).unwrap();
+        let store = open(&book.root).unwrap();
+        skri_core::documents::update(&store.root, &a, &[("marker", "A".into())]).unwrap();
+        skri_core::documents::update(&store.root, &b, &[("marker", "B".into())]).unwrap();
+        let a_seg = translation_segments(book.root.clone(), a.clone(), "en".into()).unwrap()[0].id;
+        let b_seg = translation_segments(book.root.clone(), b.clone(), "en".into()).unwrap()[0].id;
+        translation_set(book.root.clone(), a_seg, "First".into(), "approved".into()).unwrap();
+        translation_set(book.root.clone(), b_seg, "Second".into(), "human".into()).unwrap();
+        let paths = reorder_docs(book.root.clone(), vec![b.clone(), a.clone()]).unwrap();
+        assert_eq!(paths, vec![a, b]); // exact path cycle
+        let first = skri_core::documents::read(&store.root, &paths[0]).unwrap();
+        let second = skri_core::documents::read(&store.root, &paths[1]).unwrap();
+        assert_eq!((&first.body, first.meta["marker"].as_str()), (&"Друга".to_string(), "B"));
+        assert_eq!((&second.body, second.meta["marker"].as_str()), (&"Перша".to_string(), "A"));
+        let first_tr = translation_segments(book.root.clone(), paths[0].clone(), "en".into()).unwrap();
+        let second_tr = translation_segments(book.root.clone(), paths[1].clone(), "en".into()).unwrap();
+        assert_eq!((first_tr[0].id, first_tr[0].translated_text.as_str()), (b_seg, "Second"));
+        assert_eq!((second_tr[0].id, second_tr[0].translated_text.as_str()), (a_seg, "First"));
+        let renamed = rename_doc(book.root.clone(), paths[0].clone(), "Нова назва".into()).unwrap();
+        let renamed_tr = translation_segments(book.root, renamed, "en".into()).unwrap();
+        assert_eq!(renamed_tr[0].id, b_seg);
+        assert_eq!(renamed_tr[0].translated_text, "Second");
+    }
+
+    #[test]
+    fn translation_commands_round_trip_plain_chapters_and_validate_input() {
+        let base = tmp_root("translation-api");
+        let book = create_book_at(std::path::Path::new(&base), "Переклад", "novelist-uk", "Глава 1").unwrap();
+        let rel = list_docs(book.root.clone()).unwrap()[0].path.clone();
+        write_doc(book.root.clone(), rel.clone(), "Міра\r\n\r\nДруга частина 👩‍💻".into()).unwrap();
+        let segs = translation_segments(book.root.clone(), rel.clone(), "en".into()).unwrap();
+        assert_eq!(segs.len(), 2);
+        translation_set(book.root.clone(), segs[0].id, "Mira".into(), "approved".into()).unwrap();
+        let saved = translation_segments(book.root.clone(), rel.clone(), "en".into()).unwrap();
+        assert_eq!(saved[0].translated_text, "Mira");
+        assert_eq!(saved[0].status, "approved");
+        assert!(translation_set(book.root.clone(), segs[0].id, "Bad".into(), "invalid".into()).is_err());
+        assert!(translation_set(book.root.clone(), i64::MAX, "Bad".into(), "human".into()).is_err());
+        assert!(translation_segments(book.root.clone(), "../outside.txt".into(), "en".into()).is_err());
+        assert!(translation_segments(book.root.clone(), rel, "en\nInjected".into()).is_err());
+        assert_eq!(std::fs::read_to_string(std::path::Path::new(&book.root).join(&saved[0].doc_path)).unwrap(),
+            "Міра\r\n\r\nДруга частина 👩‍💻");
+    }
+
     #[test]
     fn dossier_rename_keeps_identity_and_explicit_alias_edits() {
         let root = tmp_root("release-dossier-rename");

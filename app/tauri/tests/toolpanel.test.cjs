@@ -103,7 +103,7 @@ function harness(overrides = {}) {
     },
     Event: class { constructor(type) { this.type = type; } },
     localStorage: { getItem: (k) => (store.has(k) ? store.get(k) : null), setItem: (k, v) => store.set(k, String(v)), removeItem: (k) => store.delete(k) },
-    lang: 'uk', root: 'book', currentDoc: null,
+    lang: 'uk', root: 'book', currentDoc: null, dirty: false, saveDoc: async () => true,
     cmd: async (name, args) => { calls.push([name, args]); return c[name] ? await c[name](args) : null; },
     cmdq: async (name, args) => { calls.push([name, args]); return q[name] ? await q[name](args) : { ok: null }; },
     setTimeout, clearTimeout,
@@ -129,6 +129,78 @@ const CAT = {
     ] },
   ],
 };
+
+async function openTranslations(overrides = {}) {
+  const rows = [
+    {id:1, doc_path:'a.txt', source_text:'Перша', translated_text:'First', status:'mt', violations:[]},
+    {id:2, doc_path:'a.txt', source_text:'Друга', translated_text:'Second', status:'draft', violations:[]},
+  ];
+  const h = harness({q:{translation_segments:async()=>({ok:rows}),...overrides.q}, c:overrides.c});
+  h.context.currentDoc={path:'a.txt'};
+  h.$('btnToolpanel').click(); await h.tick(); await h.tick();
+  return h;
+}
+
+test('failed translation save keeps the text and status instead of pretending approval', async () => {
+  const h=await openTranslations({c:{translation_set:async()=>{throw Error('Disk full');}}});
+  const row=h.withCls('tp-seg')[0]; row.querySelector('.tp-seg-text').value='My unsaved translation';
+  await row.querySelector('.tp-approve').click();
+  assert.equal(row.querySelector('.tp-status').classList.contains('st-mt'),true);
+  assert.equal(row.querySelector('.tp-seg-text').value,'My unsaved translation');
+  assert.equal(row.querySelector('.tp-approve').disabled,false);
+});
+
+test('saving one translation never erases unsaved text in another segment', async () => {
+  const h=await openTranslations(); const rows=h.withCls('tp-seg');
+  rows[1].querySelector('.tp-seg-text').value='Unsubmitted author draft';
+  await rows[0].querySelector('.tp-approve').click();
+  assert.equal(h.withCls('tp-seg')[1].querySelector('.tp-seg-text').value,'Unsubmitted author draft');
+  assert.equal(rows[0].querySelector('.tp-status').classList.contains('st-approved'),true);
+});
+
+test('old translation responses cannot populate a different project with the same chapter path', async () => {
+  let finish;
+  const h=harness({q:{translation_segments:()=>new Promise(resolve=>{finish=resolve;})}});
+  h.context.currentDoc={path:'a.txt'}; h.$('btnToolpanel').click(); await h.tick();
+  h.context.root='other book';
+  finish({ok:[{id:1,source_text:'Old project',translated_text:'Old text',status:'mt'}]});
+  await h.tick();
+  assert.equal(h.withCls('tp-seg').length,0);
+});
+
+test('machine translation aborts if the manuscript cannot be saved', async () => {
+  const h=await openTranslations(); h.context.dirty=true; h.context.saveDoc=async()=>false;
+  await h.withCls('tp-mt-btn')[0].click();
+  assert.equal(h.calls.filter(([name])=>name==='translation_mt').length,0);
+  assert.equal(h.withCls('tp-mt-btn')[0].disabled,false);
+});
+
+test('machine translation persists manual segment drafts before asking the model to fill blanks', async () => {
+  const h=await openTranslations();
+  h.withCls('tp-seg')[1].querySelector('.tp-seg-text').value='Manual draft not submitted yet';
+  await h.withCls('tp-mt-btn')[0].click();
+  const writes=h.calls.filter(([name])=>name==='translation_set' || name==='translation_mt');
+  assert.deepEqual(writes.map(([name])=>name),['translation_set','translation_mt']);
+  assert.equal(writes[0][1].text,'Manual draft not submitted yet');
+  assert.equal(writes[0][1].status,'draft');
+  assert.equal(writes[0][1].root,'book');
+});
+
+test('language changes preserve unsubmitted translation text', async () => {
+  const h=await openTranslations();
+  h.withCls('tp-seg')[1].querySelector('.tp-seg-text').value='Unsubmitted translation';
+  h.context.lang='en'; h.fire('writer-language-changed');
+  assert.equal(h.withCls('tp-seg')[1].querySelector('.tp-seg-text').value,'Unsubmitted translation');
+});
+
+test('segment editing is locked during model generation and unlocked on failure', async () => {
+  let finish;
+  const h=await openTranslations({q:{translation_mt:()=>new Promise(resolve=>{finish=resolve;})}});
+  const pending=h.withCls('tp-mt-btn')[0].click(); await h.tick();
+  assert.equal(h.withCls('tp-seg')[0].querySelector('.tp-seg-text').disabled,true);
+  finish({err:'Local model is unavailable'}); await pending;
+  assert.equal(h.withCls('tp-seg')[0].querySelector('.tp-seg-text').disabled,false);
+});
 
 /* ================= 1. SIDE-BY-SIDE ПЕРЕКЛАД ================= */
 
@@ -156,7 +228,7 @@ test('переклад: сегменти рендеряться side-by-side, «
   await h.tick(); await h.tick();
   const setCalls = h.calls.filter(([n]) => n === 'translation_set');
   assert.deepEqual(JSON.parse(JSON.stringify(setCalls)),
-    [['translation_set', { segment_id: 1, text: 'Kaldrin walked.', status: 'human' }]]);
+    [['translation_set', { root: 'book', segment_id: 1, text: 'Kaldrin walked.', status: 'human' }]]);
   assert.equal(h.withCls('tp-seg')[0].querySelector('.tp-status').classList.contains('st-human'), true);
   // «Схвалити» — approved
   h.withCls('tp-seg')[1].querySelector('.tp-approve').click();
@@ -185,7 +257,7 @@ test('машинний переклад: кнопка викликає translati
   await h.tick(); await h.tick();
   const mt = h.calls.filter(([n]) => n === 'translation_mt');
   assert.equal(mt.length, 1);
-  assert.deepEqual(JSON.parse(JSON.stringify(mt[0][1])), { rel: 'a.txt', source_lang: 'uk', target_lang: 'en' });
+  assert.deepEqual(JSON.parse(JSON.stringify(mt[0][1])), { root: 'book', rel: 'a.txt', source_lang: 'uk', target_lang: 'en' });
   const seg = h.withCls('tp-seg')[0];
   assert.equal(seg.querySelector('.tp-seg-text').value, 'Text');
   assert.equal(seg.querySelector('.tp-status').classList.contains('st-mt'), true);

@@ -168,26 +168,36 @@
   // rename_doc і reorder_docs можуть ЗМІНИТИ шлях (новий слаг / префікс NNN-),
   // тож переприв'язуємо все, що запам'ятало старий path
   function applyPathRenames(renames) {
+    const drafts = [], labels = [];
     for (const [oldPath, newPath] of renames) {
       if (oldPath === newPath) continue;
-      const title = titles.get(oldPath);
+      labels.push([newPath, titles.get(oldPath)]);
+      const key = "skri.draft:" + root + "|" + oldPath;
+      const draft = localStorage.getItem(key);
+      if (draft != null) drafts.push(["skri.draft:" + root + "|" + newPath, draft]);
+      localStorage.removeItem(key);
       titles.delete(oldPath);
-      if (title != null) titles.set(newPath, title);
-      moveDraft(oldPath, newPath);
-      const ti = openTabs.indexOf(oldPath);
-      if (ti >= 0) openTabs[ti] = newPath;
-      docOrder = docOrder.map((p) => (p === oldPath ? newPath : p));
-      if (currentDoc && currentDoc.path === oldPath) {
-        currentDoc.path = newPath;
-        localStorage.setItem("skri.lastdoc:" + root, newPath);
-      }
     }
+    for (const [path, title] of labels) if (title != null) titles.set(path, title);
+    for (const [key, value] of drafts) localStorage.setItem(key, value);
+    openTabs = openTabs.map(path => renames.get(path) || path);
+    docOrder = docOrder.map(path => renames.get(path) || path);
+    if (currentDoc) {
+      currentDoc.path = renames.get(currentDoc.path) || currentDoc.path;
+      localStorage.setItem("skri.lastdoc:" + root, currentDoc.path);
+    }
+    window.workspaceApi?.remapPaths?.(renames);
     renderTabs();
   }
 
   async function commitRename(path, newTitle) {
+    const project = root;
+    if (dirty && !(await saveDoc())) return;
+    if (window.workspaceApi?.beforePathChange && !(await window.workspaceApi.beforePathChange())) return;
+    if (project !== root) return;
     try {
-      const newPath = await cmd("rename_doc", { path, new_title: newTitle });
+      const newPath = await cmd("rename_doc", { root: project, path, new_title: newTitle });
+      if (project !== root) return;
       titles.delete(path);
       titles.set(newPath, newTitle);
       applyPathRenames(new Map([[path, newPath]]));
@@ -201,17 +211,11 @@
     } catch { /* помилку вже показав cmd() */ }
   }
 
-  // чернетка відновлення переходить за главою на новий шлях
-  function moveDraft(oldPath, newPath) {
-    if (oldPath === newPath) return;
-    const key = "skri.draft:" + root + "|" + oldPath;
-    const value = localStorage.getItem(key);
-    if (value == null) return;
-    localStorage.removeItem(key);
-    localStorage.setItem("skri.draft:" + root + "|" + newPath, value);
-  }
-
   async function moveDoc(path, dir) {
+    const project = root;
+    if (dirty && !(await saveDoc())) return;
+    if (window.workspaceApi?.beforePathChange && !(await window.workspaceApi.beforePathChange())) return;
+    if (project !== root) return;
     const i = docOrder.indexOf(path);
     const j = i + dir;
     if (i < 0 || j < 0 || j >= docOrder.length) return;
@@ -219,7 +223,8 @@
     [paths[i], paths[j]] = [paths[j], paths[i]];
     try {
       // reorder_docs переписує номерні префікси — result[k] є новим шляхом paths[k]
-      const result = await cmd("reorder_docs", { paths });
+      const result = await cmd("reorder_docs", { root: project, paths });
+      if (project !== root) return;
       const renames = new Map();
       const list = Array.isArray(result) ? result : paths;
       paths.forEach((old, k) => { if (list[k] && list[k] !== old) renames.set(old, list[k]); });

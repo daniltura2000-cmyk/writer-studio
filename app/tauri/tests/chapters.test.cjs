@@ -91,7 +91,7 @@ function harness(overrides = {}) {
     loadDocs: async () => { loads++; },
     updateCounts: () => {},
     rememberDraft: () => { remembers.push(context.currentDoc && context.currentDoc.path); },
-    currentDoc: null, dirty: false, root: 'book', skipDraftPrompt: false,
+    currentDoc: null, dirty: false, root: 'book', skipDraftPrompt: false, saveDoc: async () => true,
     setTimeout, clearTimeout,
   });
   vm.runInContext(fs.readFileSync(path.join(__dirname, '../ui/chapters.js'), 'utf8'), context);
@@ -189,7 +189,7 @@ test("перейменування йде через rename_doc і перепр�
   await h.tick(); await h.tick();
   // args створені у vm-реалмі — порівнюємо через серіалізацію
   assert.equal(JSON.stringify(h.calls.filter(([n]) => n === 'rename_doc')),
-    JSON.stringify([['rename_doc', { path: '001.txt', new_title: 'Нова' }]]));
+    JSON.stringify([['rename_doc', { root: 'book', path: '001.txt', new_title: 'Нова' }]]));
   assert.equal(h.context.currentDoc.path, '001-new.txt');
   assert.equal(h.context.currentDoc.title, 'Нова');
   assert.equal(h.$('docTitle').textContent, 'Нова');
@@ -235,6 +235,31 @@ test("стрілки переупорядковують глави через re
   assert.equal(h.store.get('skri.lastdoc:book'), '002-a.txt');
   const tab = h.$('docTabs').children[0];
   assert.equal(tab.querySelector('.doctab-label').textContent, 'A'); // назва вижила
+});
+
+test('обмін однакових назв не змішує активну вкладку та дві чернетки', async () => {
+  const a='001-same.txt', b='002-same.txt';
+  const h=harness({q:{list_docs:async()=>[{path:a,title:'Same'},{path:b,title:'Same'}],backlinks:async()=>[]},
+    c:{reorder_docs:async()=>[a,b]}});
+  await h.context.cmdq('list_docs');
+  h.context.currentDoc={path:a,title:'Same'};h.fireDoc();
+  h.context.currentDoc={path:b,title:'Same'};h.fireDoc();
+  h.store.set('skri.draft:book|'+a,'draft A');h.store.set('skri.draft:book|'+b,'draft B');
+  const mv=new El('button');mv.dataset.movePath=b;mv.dataset.moveDir='-1';clickDocList(h,mv);
+  await h.tick();await h.tick();
+  assert.equal(h.context.currentDoc.path,a);
+  assert.equal(h.store.get('skri.draft:book|'+a),'draft B');
+  assert.equal(h.store.get('skri.draft:book|'+b),'draft A');
+  assert.deepEqual(Array.from(h.context.window.chaptersApi.listTabs()),[b,a]);
+});
+
+test('невдале збереження тексту блокує перестановку файлів', async () => {
+  const h=harness({q:{list_docs:async()=>[{path:'001.txt'},{path:'002.txt'}]}});
+  await h.context.cmdq('list_docs');h.context.dirty=true;h.context.saveDoc=async()=>false;
+  const mv=new El('button');mv.dataset.movePath='001.txt';mv.dataset.moveDir='1';clickDocList(h,mv);
+  await h.tick();
+  assert.equal(h.calls.filter(([name])=>name==='reorder_docs').length,0);
+  assert.equal(h.context.dirty,true);
 });
 
 /* ================= 3. ІСТОРІЯ ВЕРСІЙ ================= */

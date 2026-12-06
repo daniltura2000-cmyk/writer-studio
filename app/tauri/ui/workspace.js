@@ -308,7 +308,24 @@
     if (!state) { $('saveState').textContent = tr('ws_none'); return false; }
     return await applySavedWorkspace(state);
   }
-  window.workspaceApi = { saveNow: saveWorkspaceNow, offerRestore, restore: restoreWorkspaceNow };
+  async function remapPaths(renames) {
+    const remap = path => renames.get(path) || path;
+    const state = readSavedWorkspace();
+    if (state) {
+      if (Array.isArray(state.tabs)) state.tabs = state.tabs.map(remap);
+      if (state.active) state.active = remap(state.active);
+      if (state.split?.path) state.split.path = remap(state.split.path);
+      localStorage.setItem(workspaceKey(), JSON.stringify(state));
+    }
+    if (splitOpen) {
+      splitRequest++;
+      splitPath = remap(splitPath);
+      if (splitDoc) splitDoc.path = splitPath;
+      await fillSplitChapters(splitPath);
+    }
+  }
+  window.workspaceApi = { saveNow: saveWorkspaceNow, offerRestore, restore: restoreWorkspaceNow,
+    beforePathChange: async () => !splitSaving && (!splitDirty || await saveSplit()), remapPaths };
 
   function translate() {
     document.querySelectorAll('[data-workspace-text]').forEach(el => {el.textContent = tr(el.dataset.workspaceText);});

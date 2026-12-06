@@ -43,6 +43,8 @@
 
 .tp-toolbar { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin: 6px 0; }
 .tp-lang { display: inline-flex; align-items: center; gap: 6px; color: var(--mut); font-size: 0.9em; }
+.tp-lang select { min-height:36px; padding:6px 10px; font:inherit; color:var(--ink); background:var(--surface-2); border:1px solid var(--line); border-radius:var(--radius-sm); }
+.tp-seg-text:disabled { opacity:0.75; }
 
 /* --- side-by-side переклад --- */
 .tp-segs { display: flex; flex-direction: column; gap: 10px; margin-top: 8px; }

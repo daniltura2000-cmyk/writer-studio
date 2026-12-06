@@ -264,3 +264,11 @@ test('command palette lists replace, split and workspace commands', async () => 
   assert.ok(titles.includes('Сохранить рабочее место'));
   assert.ok(titles.includes('Восстановить рабочее место'));
 });
+
+test('saved workspace paths are remapped simultaneously when chapters trade filenames', async () => {
+  const h=harness();
+  h.store.set('skri.workspace:book',JSON.stringify({tabs:['001.txt','002.txt'],active:'002.txt',split:{open:true,path:'001.txt'}}));
+  await h.context.window.workspaceApi.remapPaths(new Map([['001.txt','002.txt'],['002.txt','001.txt']]));
+  const saved=JSON.parse(h.store.get('skri.workspace:book'));
+  assert.deepEqual(saved,{tabs:['002.txt','001.txt'],active:'001.txt',split:{open:true,path:'002.txt'}});
+});

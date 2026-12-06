@@ -51,7 +51,7 @@ fn ensure_tables(conn: &rusqlite::Connection) -> Result<()> {
 
 /// Розбити тіло документа на абзаци (порожні рядки = розділювачі).
 pub fn paragraphs(body: &str) -> Vec<String> {
-    body.split("\n\n")
+    body.replace("\r\n", "\n").split("\n\n")
         .map(|p| p.trim().to_string())
         .filter(|p| !p.is_empty())
         .collect()
@@ -68,7 +68,9 @@ pub fn prepare(store: &ProjectStore, doc_path: &str, target_lang: &str) -> Resul
             "INSERT INTO trans_segments(doc_path, para_idx, source_text, target_lang)
              VALUES (?1,?2,?3,?4)
              ON CONFLICT(doc_path, para_idx, target_lang)
-             DO UPDATE SET source_text=excluded.source_text",
+             DO UPDATE SET
+               status=CASE WHEN source_text<>excluded.source_text THEN 'draft' ELSE status END,
+               source_text=excluded.source_text",
             params![doc_path, idx as i64, text, target_lang],
         )?;
     }
@@ -79,12 +81,15 @@ pub fn prepare(store: &ProjectStore, doc_path: &str, target_lang: &str) -> Resul
 pub fn segments(store: &ProjectStore, doc_path: &str, target_lang: &str) -> Result<Vec<Segment>> {
     ensure_tables(store.conn())?;
     let conn = store.conn();
+    // Keep removed paragraphs in the database for recovery, but don't show
+    // or translate them as if they still belonged to the current chapter.
+    let para_count = paragraphs(&crate::indexer::read_body(store, doc_path)?).len() as i64;
     let mut stmt = conn.prepare(
         "SELECT id, doc_path, para_idx, source_text, translated_text, status
-         FROM trans_segments WHERE doc_path=?1 AND target_lang=?2 ORDER BY para_idx",
+         FROM trans_segments WHERE doc_path=?1 AND target_lang=?2 AND para_idx<?3 ORDER BY para_idx",
     )?;
     let rows = stmt
-        .query_map(params![doc_path, target_lang], |r| {
+        .query_map(params![doc_path, target_lang, para_count], |r| {
             Ok((
                 r.get::<_, i64>(0)?,
                 r.get::<_, String>(1)?,
@@ -151,6 +156,16 @@ pub fn run_mt(
     source_lang: &str,
     target_lang: &str,
 ) -> Result<MtReport> {
+    run_mt_with(store, doc_path, source_lang, target_lang, ollama_generate)
+}
+
+fn run_mt_with(
+    store: &ProjectStore,
+    doc_path: &str,
+    source_lang: &str,
+    target_lang: &str,
+    mut generate: impl FnMut(&str, &str) -> Result<String>,
+) -> Result<MtReport> {
     ensure_tables(store.conn())?;
     let segs = prepare(store, doc_path, target_lang)?;
     let (model_id, _auto) = match store.model_for("translate")? {
@@ -169,25 +184,36 @@ pub fn run_mt(
 
     let mut report = MtReport::default();
     for s in &segs {
+        if matches!(s.status.as_str(), STATUS_HUMAN | STATUS_APPROVED) || !s.translated_text.trim().is_empty() {
+            report.skipped += 1;
+            continue;
+        }
         let prompt = build_prompt(store, source_lang, target_lang, &s.source_text)?;
-        let translated = match ollama_generate(ollama_model, &prompt) {
+        let translated = match generate(ollama_model, &prompt) {
             Ok(t) => t,
             Err(e) => {
                 report.errors.push(format!("сегмент {}: {e}", s.para_idx));
                 continue;
             }
         };
+        let current = paragraphs(&crate::indexer::read_body(store, doc_path)?);
+        if current.get(s.para_idx as usize) != Some(&s.source_text) {
+            report.errors.push(format!("сегмент {}: оригінал змінився під час перекладу; повторіть для нового тексту", s.para_idx + 1));
+            continue;
+        }
         // пост-валідація глосарію
         let violations = glossary::validate_translation(
             store, &s.source_text, &translated, source_lang, target_lang,
         )?;
         let viols: Vec<String> = violations.iter().map(|v| v.problem.clone()).collect();
         let status = if viols.is_empty() { STATUS_MT } else { STATUS_DRAFT };
-        store.conn().execute(
+        let written = store.conn().execute(
             "UPDATE trans_segments
-             SET translated_text=?2, status=?3 WHERE id=?1",
-            params![s.id, translated, status],
+             SET translated_text=?2, status=?3 WHERE id=?1 AND doc_path=?4
+             AND translated_text='' AND status NOT IN ('human','approved') AND source_text=?5",
+            params![s.id, translated, status, doc_path, s.source_text],
         )?;
+        if written == 0 { report.skipped += 1; continue; }
         report.translated += 1;
         report.violations += viols.len();
     }
@@ -263,15 +289,42 @@ fn dechunk(s: &str) -> String {
     out
 }
 
+/// Перенести переклади разом із перейменованими/переставленими главами.
+pub fn remap_paths(store: &ProjectStore, moves: &[(String, String)]) -> Result<()> {
+    ensure_tables(store.conn())?;
+    let tx = store.conn().unchecked_transaction()?;
+    let stamp = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH)
+        .map_err(|e| Error::Invalid(e.to_string()))?.as_nanos();
+    let mut staged = Vec::new();
+    for (index, (from, to)) in moves.iter().enumerate().filter(|(_, (from, to))| from != to) {
+        let temporary = format!(".skri/translation-history/{stamp}/moving-{index}");
+        tx.execute("UPDATE trans_segments SET doc_path=?1 WHERE doc_path=?2", params![temporary, from])?;
+        staged.push((index, temporary, to));
+    }
+    for (index, temporary, to) in staged {
+        // A previous deleted chapter may have occupied this destination.
+        // Archive its translations instead of overwriting or deleting them.
+        let archived = format!(".skri/translation-history/{stamp}/previous-{index}");
+        tx.execute("UPDATE trans_segments SET doc_path=?1 WHERE doc_path=?2", params![archived, to])?;
+        tx.execute("UPDATE trans_segments SET doc_path=?1 WHERE doc_path=?2", params![to, temporary])?;
+    }
+    tx.commit()?;
+    Ok(())
+}
+
 /// Застосувати ручний переклад сегмента і позначити human/approved.
 pub fn set_translation(store: &ProjectStore, segment_id: i64, text: &str, status: &str) -> Result<()> {
+    ensure_tables(store.conn())?;
     if !matches!(status, STATUS_HUMAN | STATUS_APPROVED | STATUS_MT | STATUS_DRAFT) {
         return Err(Error::Invalid(format!("невідомий статус «{status}»")));
     }
-    store.conn().execute(
+    let changed = store.conn().execute(
         "UPDATE trans_segments SET translated_text=?2, status=?3 WHERE id=?1",
         params![segment_id, text, status],
     )?;
+    if changed != 1 {
+        return Err(Error::Invalid("сегмент перекладу не знайдено".into()));
+    }
     Ok(())
 }
 
@@ -279,6 +332,7 @@ pub fn set_translation(store: &ProjectStore, segment_id: i64, text: &str, status
 #[derive(Debug, Default)]
 pub struct MtReport {
     pub translated: usize,
+    pub skipped: usize,
     pub violations: usize,
     pub errors: Vec<String>,
 }
@@ -296,6 +350,87 @@ mod tests {
     }
 
     const DOC: &str = "---\ntitle: Гл 1\nlang: uk\n---\n\nКальдрін вийшов на стіни.\n\nМеч «Тиша» висів на спині.\n";
+
+    #[test]
+    fn windows_paragraphs_match_utf8_editor_paragraphs() {
+        assert_eq!(paragraphs("Міра\r\n\r\n👩‍💻 Друга\r\n"), vec!["Міра", "👩‍💻 Друга"]);
+    }
+
+    #[test]
+    fn changed_source_keeps_manual_translation_for_review_and_hides_removed_paragraphs() {
+        let (root, store) = tmpstore("changed-source");
+        let path = "manuscript/01.txt";
+        std::fs::write(root.join(path), "Перша\n\nДруга").unwrap();
+        let initial = prepare(&store, path, "en").unwrap();
+        set_translation(&store, initial[0].id, "Author translation", STATUS_APPROVED).unwrap();
+        set_translation(&store, initial[1].id, "Preserved removed text", STATUS_HUMAN).unwrap();
+        std::fs::write(root.join(path), "Змінена перша").unwrap();
+        let updated = prepare(&store, path, "en").unwrap();
+        assert_eq!(updated.len(), 1);
+        assert_eq!(updated[0].translated_text, "Author translation");
+        assert_eq!(updated[0].status, STATUS_DRAFT);
+        let retained: String = store.conn().query_row("SELECT translated_text FROM trans_segments WHERE id=?1",
+            [initial[1].id], |row| row.get(0)).unwrap();
+        assert_eq!(retained, "Preserved removed text");
+        std::fs::write(root.join(path), "").unwrap();
+        assert!(prepare(&store, path, "en").unwrap().is_empty());
+    }
+
+    #[test]
+    fn machine_translation_fills_only_missing_drafts_and_preserves_author_work() {
+        let (root, store) = tmpstore("safe-mt");
+        let path = "manuscript/01.txt";
+        std::fs::write(root.join(path), "Один\n\nДва\n\nТри\n\nЧотири").unwrap();
+        let rows = prepare(&store, path, "en").unwrap();
+        set_translation(&store, rows[0].id, "Approved", STATUS_APPROVED).unwrap();
+        set_translation(&store, rows[1].id, "My draft", STATUS_DRAFT).unwrap();
+        set_translation(&store, rows[2].id, "", STATUS_HUMAN).unwrap();
+        let mut calls = 0;
+        let report = run_mt_with(&store, path, "uk", "en", |_, _| {
+            calls += 1; Ok("Four".into())
+        }).unwrap();
+        assert_eq!((calls, report.translated, report.skipped), (1, 1, 3));
+        let after = segments(&store, path, "en").unwrap();
+        assert_eq!(after[0].translated_text, "Approved");
+        assert_eq!(after[1].translated_text, "My draft");
+        assert_eq!(after[2].status, STATUS_HUMAN);
+        assert_eq!(after[3].translated_text, "Four");
+    }
+
+    #[test]
+    fn unknown_segment_is_an_error_instead_of_a_false_save_success() {
+        let (_, store) = tmpstore("missing-segment");
+        assert!(set_translation(&store, 999, "Lost text", STATUS_HUMAN).is_err());
+    }
+
+    #[test]
+    fn machine_result_cannot_override_an_author_save_during_inference() {
+        let (root, store) = tmpstore("concurrent-translation");
+        let path = "manuscript/01.txt";
+        std::fs::write(root.join(path), "Міра").unwrap();
+        let id = prepare(&store, path, "en").unwrap()[0].id;
+        let report = run_mt_with(&store, path, "uk", "en", |_, _| {
+            set_translation(&store, id, "Author's translation", STATUS_APPROVED)?;
+            Ok("Machine result".into())
+        }).unwrap();
+        assert_eq!((report.translated, report.skipped), (0, 1));
+        assert_eq!(segments(&store, path, "en").unwrap()[0].translated_text, "Author's translation");
+    }
+
+    #[test]
+    fn changing_the_source_during_inference_does_not_approve_a_stale_translation() {
+        let (root, store) = tmpstore("changed-during-inference");
+        let path = "manuscript/01.txt";
+        std::fs::write(root.join(path), "Міра").unwrap();
+        let report = run_mt_with(&store, path, "uk", "en", |_, _| {
+            std::fs::write(root.join(path), "Ліна")?;
+            Ok("Mira".into())
+        }).unwrap();
+        assert_eq!(report.translated, 0);
+        assert_eq!(report.errors.len(), 1);
+        assert!(segments(&store, path, "en").unwrap()[0].translated_text.is_empty());
+        assert_eq!(std::fs::read_to_string(root.join(path)).unwrap(), "Ліна");
+    }
 
     #[test]
     fn prepare_segments_idempotent_side_by_side() {

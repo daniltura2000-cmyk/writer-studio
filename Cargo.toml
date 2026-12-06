@@ -3,7 +3,7 @@ resolver = "2"
 members = ["crates/skri-core", "crates/skri-cli", "app/tauri"]
 
 [workspace.package]
-version = "0.3.0"
+version = "0.5.0"
 edition = "2021"
 license = "MIT"
 authors = ["daniltura2000-cmyk"]

@@ -82,6 +82,9 @@ fn main() {
             commands::rename_doc,
             commands::reorder_docs,
             commands::backlinks,
+            commands::translation_segments,
+            commands::translation_mt,
+            commands::translation_set,
         ])
         .run(tauri::generate_context!())
         .expect("помилка запуску Writer Studio");
