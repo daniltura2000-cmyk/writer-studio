@@ -35,7 +35,10 @@ jobs:
         shell: pwsh
         run: |
           ./scripts/package-portable.ps1
-          Copy-Item target/release/bundle/nsis/*-setup.exe target/distribution/
+          $version = (Get-Content app/tauri/tauri.conf.json -Raw | ConvertFrom-Json).version
+          $installers = @(Get-ChildItem target/release/bundle/nsis/*-setup.exe)
+          if ($installers.Count -ne 1) { throw 'Expected exactly one Windows installer' }
+          Copy-Item -LiteralPath $installers[0].FullName -Destination "target/distribution/WriterStudio-$version-windows-x64-setup.exe"
           Get-ChildItem target/distribution -File | Where-Object Extension -in '.zip','.exe' | ForEach-Object {
             $hash = (Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
             "$hash  $($_.Name)"
