@@ -117,7 +117,7 @@ function restoreHarness(draft, diskBody, accept = true) {
     document: {querySelectorAll: () => []},
     editor: element('editor'),
   });
-  vm.runInContext(`let root='book',projGen=1,docRequest=0,currentDoc=null,dirty=false,recoveryConflict=false;`,context);
+  vm.runInContext(`let root='book',projGen=1,docRequest=0,editorRevision=0,currentDoc=null,dirty=false,recoveryConflict=false;`,context);
   const restoreStart=source.indexOf('function draftConflictsWithDisk(');
   vm.runInContext(source.slice(restoreStart,source.indexOf('function rememberDraft()',restoreStart)),context);
   const openStart=source.indexOf('async function openDoc(');
@@ -150,4 +150,75 @@ test('declining recovery keeps disk text and removes the stale draft', async () 
   assert.equal(h.read('dirty'),false);
   assert.equal(h.removed.length,1);
   assert.equal(h.scheduled(),0);
+});
+
+test('typing while another chapter loads keeps the current text and recovery draft', async () => {
+  const h=restoreHarness(null,'other chapter');
+  let finishRead;
+  h.context.cmd=() => new Promise(resolve => {finishRead=resolve;});
+  h.read(`currentDoc={path:'original.txt',body:'original'}; editor.value='original'`);
+  const pending=h.read(`openDoc('other.txt')`);
+  await new Promise(setImmediate);
+  h.read(`editor.value='new text typed while loading'; dirty=true; editorRevision++`);
+  finishRead({path:'other.txt',body:'other chapter',title:'Other',meta:[]});
+  assert.equal(await pending,null);
+  assert.equal(h.read('currentDoc.path'),'original.txt');
+  assert.equal(h.element('editor').value,'new text typed while loading');
+  assert.equal(h.read('dirty'),true);
+  assert.deepEqual(h.removed,[]);
+});
+
+test('typing and autosaving while a chapter loads cannot restore a stale read', async () => {
+  const h=restoreHarness(null,'stale');
+  let finishRead;
+  h.context.cmd=() => new Promise(resolve => {finishRead=resolve;});
+  h.read(`currentDoc={path:'001.txt',body:'old'}; editor.value='old'`);
+  const pending=h.read(`openDoc('001.txt')`);
+  await new Promise(setImmediate);
+  h.read(`editor.value='new saved text'; editorRevision++; currentDoc.body=editor.value; dirty=false`);
+  finishRead({path:'001.txt',body:'old',title:'Chapter',meta:[]});
+  assert.equal(await pending,null);
+  assert.equal(h.element('editor').value,'new saved text');
+});
+
+function projectHarness() {
+  const waiting=new Map();
+  const elements=new Map();
+  const context=vm.createContext({
+    leaveDraft:async()=>true,
+    cmdq:(_name,{root})=>new Promise(resolve=>waiting.set(root,resolve)),
+    localStorage:{setItem(){}},
+    resetProjectState(){}, setProjState(){}, loadDocs:async()=>{},
+    $:id=>{
+      if(!elements.has(id)) elements.set(id,{value:'',textContent:'',classList:{add(){}}});
+      return elements.get(id);
+    },
+  });
+  vm.runInContext(`let root='original',projGen=1,docRequest=0,projectRequest=0,editorRevision=0,dirty=false;`,context);
+  const start=source.indexOf('async function openProject(');
+  vm.runInContext(source.slice(start,source.indexOf('\n$("openProj")',start)),context);
+  return {waiting,read:code=>vm.runInContext(code,context)};
+}
+
+test('typing while another book loads keeps the current project',async()=>{
+  const h=projectHarness();
+  const pending=h.read(`openProject('other')`);
+  await new Promise(setImmediate);
+  h.read('editorRevision++; dirty=true');
+  h.waiting.get('other')({ok:{title:'Other'}});
+  assert.equal(await pending,'cancelled');
+  assert.equal(h.read('root'),'original');
+  assert.equal(h.read('dirty'),true);
+});
+
+test('the last requested book wins when project responses arrive out of order',async()=>{
+  const h=projectHarness();
+  const older=h.read(`openProject('older')`);
+  const newer=h.read(`openProject('newer')`);
+  await new Promise(setImmediate);
+  h.waiting.get('older')({ok:{title:'Older'}});
+  assert.equal(await older,'cancelled');
+  h.waiting.get('newer')({ok:{title:'Newer'}});
+  assert.equal(await newer,true);
+  assert.equal(h.read('root'),'newer');
 });

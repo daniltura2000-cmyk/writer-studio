@@ -11,6 +11,7 @@ const invoke = window.__TAURI__?.core?.invoke;
 const $ = (id) => document.getElementById(id);
 let root = localStorage.getItem("skri.root") || "";
 let projGen = 0; // покоління проєкту: +1 при кожному відкритті (QA-10 гонка)
+let projectRequest = 0;
 let gotoRegistry = []; // алерт → кнопка «Перейти» (для цитати при переході)
 
 /* ============================================================
@@ -1009,7 +1010,11 @@ async function openProject(path, quiet = false) {
   // Результат: true = відкрито, false = не проєкт skri, "cancelled" =
   // користувач відмовився (жодних змін стану, callers НЕ показують помилку).
   if (!quiet && !(await leaveDraft())) return "cancelled";
+  const request = ++projectRequest, gen = projGen, chapterRequest = docRequest, revision = editorRevision;
   const info = await cmdq("project_info", { root: path });
+  // Keep text typed while the filesystem was busy, and honor the latest
+  // navigation instead of whichever project lookup happens to finish first.
+  if (request !== projectRequest || gen !== projGen || chapterRequest !== docRequest || revision !== editorRevision || dirty) return "cancelled";
   if (info.err != null) return false;
   root = path;
   projGen++; // QA-10: stale-результати перевірок попереднього проєкту ігноруються
@@ -1163,9 +1168,9 @@ function renderDocMeta(d) {
 
 async function openDoc(path) {
   if (!(await leaveDraft())) return null;
-  const gen = projGen, request = ++docRequest;
+  const gen = projGen, request = ++docRequest, revision = editorRevision;
   const d = await cmd("read_doc", { rel: path });
-  if (gen !== projGen || request !== docRequest) return null;
+  if (gen !== projGen || request !== docRequest || revision !== editorRevision || dirty) return null;
   currentDoc = d;
   localStorage.setItem("skri.lastdoc:" + root, path);
   dirty = false;
@@ -1197,6 +1202,7 @@ async function openDoc(path) {
 
 const editor = $("editor");
 let docRequest = 0;
+let editorRevision = 0;
 let recoveryConflict = false;
 function draftConflictsWithDisk(draft, diskBody) {
   const normalize = body => body.replace(/\r\n/g, "\n");
@@ -1230,7 +1236,7 @@ function scheduleAutosave() {
     saveDoc(true);
   }, 900);
 }
-editor.addEventListener("input", () => { dirty = true; rememberDraft(); updateCounts(); scheduleAutosave(); });
+editor.addEventListener("input", () => { editorRevision++; dirty = true; rememberDraft(); updateCounts(); scheduleAutosave(); });
 let closing = false;
 window.__TAURI__?.event?.listen("editor-close-requested", async () => {
   if (closing) return;
