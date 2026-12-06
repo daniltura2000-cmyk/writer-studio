@@ -1,0 +1,52 @@
+name: Publish Windows release
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Existing release tag, for example v0.2.0
+        required: true
+permissions:
+  contents: write
+jobs:
+  release:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.tag }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - name: Check tag and version
+        shell: pwsh
+        env:
+          RELEASE_TAG: ${{ inputs.tag }}
+        run: |
+          $version = (Get-Content app/tauri/tauri.conf.json -Raw | ConvertFrom-Json).version
+          if ($env:RELEASE_TAG -ne "v$version") { throw 'Tag does not match application version' }
+      - run: cargo test --workspace --locked -- --test-threads=2
+      - run: node --test app/tauri/tests/*.test.cjs
+      - name: Build installer
+        working-directory: app/tauri
+        run: npx --yes @tauri-apps/cli@2.13.0 build --ci --bundles nsis
+      - name: Package portable build and checksums
+        shell: pwsh
+        run: |
+          ./scripts/package-portable.ps1
+          Copy-Item target/release/bundle/nsis/*-setup.exe target/distribution/
+          Get-ChildItem target/distribution -File | Where-Object Extension -in '.zip','.exe' | ForEach-Object {
+            $hash = (Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
+            "$hash  $($_.Name)"
+          } | Set-Content target/distribution/SHA256SUMS.txt -Encoding ascii
+      - uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ inputs.tag }}
+          name: Writer Studio ${{ inputs.tag }}
+          body_path: docs/releases/${{ inputs.tag }}.md
+          files: |
+            target/distribution/*.zip
+            target/distribution/*.exe
+            target/distribution/SHA256SUMS.txt
+          fail_on_unmatched_files: true

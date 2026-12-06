@@ -4,6 +4,8 @@
 
 ## Запуск для пользователя
 
+Готовые сборки Windows x64: [последний выпуск](https://github.com/daniltura2000-cmyk/writer-studio/releases/latest). Доступны переносной ZIP и установщик для текущего пользователя Windows. Проверяемые контрольные суммы публикуются вместе с выпуском.
+
 Распакуйте переносную сборку целиком и откройте `WriterStudio.exe`. В «Мои книги» введите название и нажмите «Создать и начать писать». Первая глава создаётся сразу. Кнопка «+ Глава» добавляет следующую; название можно указать в необязательном поле над кнопкой.
 
 ```text
@@ -52,10 +54,13 @@ WriterStudio/
 
 ```powershell
 cargo test --workspace -- --test-threads=2
+node --test app/tauri/tests/*.test.cjs
 cargo build --release -p skri-tauri
 cargo run -p skri-cli -- --help
 ```
 
 Интерфейс статический, без npm-сборки. Для Windows требуются Rust и инструменты сборки Tauri/WebView2. Конечному пользователю Rust и Node не нужны.
+
+Для установщика: `npx --yes @tauri-apps/cli@2.13.0 build --ci --bundles nsis` из `app/tauri`. Переносной ZIP создаёт `scripts/package-portable.ps1`. Обычные push/PR проверяются Windows CI; workflow `Publish Windows release` принимает уже созданный тег, повторяет проверки и публикует сборки. Версия Cargo workspace и Tauri-конфигурации должна совпадать.
 
 MIT.

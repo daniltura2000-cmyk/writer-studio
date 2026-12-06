@@ -1,0 +1,22 @@
+name: Ошибка приложения / Bug report
+description: Сообщить о воспроизводимой проблеме Writer Studio
+body:
+  - type: input
+    id: version
+    attributes:
+      label: Версия Writer Studio и Windows
+      placeholder: Writer Studio 0.2.0, Windows 11 x64
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Как повторить проблему
+      description: Укажите действия, ожидаемый результат и фактический результат.
+    validations:
+      required: true
+  - type: textarea
+    id: sample
+    attributes:
+      label: Пример или скриншот
+      description: По возможности используйте короткий выдуманный текст. Не прикладывайте личную книгу, API-ключи или другие приватные данные.

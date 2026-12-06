@@ -1,0 +1,23 @@
+Writer Studio 0.2 — Windows
+
+PORTABLE VERSION
+Extract the whole folder and run WriterStudio.exe.
+Name your book and choose Create and start writing.
+Your first chapter is created immediately. Add more with + Chapter.
+Text saves automatically after a short pause. Ctrl+S also saves.
+
+YOUR BOOKS
+All books are beside the program:
+saves/Book title/001-Chapter 1.txt
+
+Chapters are plain UTF-8 text. Copy the complete saves folder to move books.
+Keep .skri inside every book: it contains metadata and backups.
+Choose Save a copy if a file was changed outside the application.
+
+UPDATING
+Close Writer Studio before replacing its executable.
+Keep your saves folder. A new portable archive contains no personal books.
+
+The interface supports English, Ukrainian and Russian.
+Windows 10/11 x64 and Microsoft Edge WebView2 are required.
+Rust and Node are not required to use the program.
