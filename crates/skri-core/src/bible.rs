@@ -306,48 +306,94 @@ impl Default for ManualCard {
 /// Формат файлу — frontmatter (name, aliases через кому, type) + нотатки
 /// у тілі. Існуючий файл з тим самим name (без регістру) ПЕРЕЗАПИСУЄТЬСЯ —
 /// це оновлення досьє, дублікатів не плодить.
-pub fn add_manual_card(root: &str, card: &ManualCard) -> std::io::Result<()> {
-    let bible_dir = std::path::Path::new(root).join("bible");
-    std::fs::create_dir_all(&bible_dir)?;
+fn validate_card(card: &ManualCard) -> std::io::Result<()> {
+    if card.name.trim().is_empty() || card.kind.trim().is_empty()
+        || card.name.chars().any(char::is_control) || card.kind.chars().any(char::is_control)
+        || card.aliases.iter().any(|a| a.chars().any(char::is_control)) {
+        return Err(std::io::Error::new(std::io::ErrorKind::InvalidInput, "Ім’я, тип і псевдоніми мають бути непорожніми рядками без керівних символів"));
+    }
+    Ok(())
+}
 
-    // оновлення: знайти існуючий файл із тим самим name (без регістру)
-    let mut target: Option<std::path::PathBuf> = None;
-    if let Ok(entries) = std::fs::read_dir(&bible_dir) {
-        for entry in entries.flatten() {
-            let path = entry.path();
-            if path.extension().and_then(|e| e.to_str()) != Some("md") {
-                continue;
-            }
-            let raw = match std::fs::read_to_string(&path) {
-                Ok(r) => r,
-                Err(_) => continue,
-            };
-            let parsed = crate::frontmatter::parse(&raw);
-            let existing = parsed.meta.get("name").cloned().unwrap_or_default();
-            if existing.eq_ignore_ascii_case(&card.name) {
-                target = Some(path);
-                break;
-            }
+fn manual_target(root: &std::path::Path, name: &str) -> std::io::Result<Option<std::path::PathBuf>> {
+    let dir = root.join("bible");
+    std::fs::create_dir_all(&dir)?;
+    let canonical_root = root.canonicalize()?;
+    if !dir.canonicalize()?.starts_with(&canonical_root) {
+        return Err(std::io::Error::new(std::io::ErrorKind::PermissionDenied, "Папка досьє виходить за корінь книги"));
+    }
+    for entry in std::fs::read_dir(dir)?.flatten() {
+        let path = entry.path();
+        if path.extension().and_then(|s|s.to_str()) != Some("md") { continue; }
+        if !path.canonicalize()?.starts_with(&canonical_root) { continue; }
+        let Ok(raw) = std::fs::read_to_string(&path) else { continue; };
+        if crate::frontmatter::parse(&raw).meta.get("name").is_some_and(|n| n.to_lowercase()==name.to_lowercase()) {
+            return Ok(Some(path));
         }
     }
+    Ok(None)
+}
 
-    let path = target.unwrap_or_else(|| {
-        let slug = slugify(&card.name);
-        bible_dir.join(format!("{slug}.md"))
-    });
-
-    let mut md = String::new();
-    md.push_str("---\n");
-    md.push_str(&format!("name: {}\n", card.name));
-    if !card.aliases.is_empty() {
-        md.push_str(&format!("aliases: {}\n", card.aliases.join(", ")));
+fn write_card(root: &std::path::Path, path: &std::path::Path, card: &ManualCard) -> std::io::Result<()> {
+    use std::io::Write;
+    let stamp = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH)
+        .map_err(std::io::Error::other)?.as_nanos();
+    let raw = format!("---\nname: {}\naliases: {}\ntype: {}\n---\n\n{}\n", card.name, card.aliases.join(", "), card.kind, card.notes.trim());
+    if path.exists() {
+        let backup_dir = root.join(".skri/backups");
+        std::fs::create_dir_all(&backup_dir)?;
+        std::fs::copy(path, backup_dir.join(format!("dossier-{stamp}-{}", path.file_name().unwrap_or_default().to_string_lossy())))?;
     }
-    md.push_str(&format!("type: {}\n", card.kind));
-    md.push_str("---\n\n");
-    md.push_str(card.notes.trim());
-    md.push('\n');
+    let temp = path.with_extension(format!("{stamp}.saving"));
+    let result = (|| -> std::io::Result<()> {
+        let mut f = std::fs::OpenOptions::new().create_new(true).write(true).open(&temp)?;
+        f.write_all(raw.as_bytes())?;
+        f.sync_all()?;
+        drop(f);
+        std::fs::rename(&temp, path)
+    })();
+    if result.is_err() { let _ = std::fs::remove_file(temp); }
+    result
+}
 
-    std::fs::write(&path, md)
+pub fn add_manual_card(root: &str, card: &ManualCard) -> std::io::Result<()> {
+    validate_card(card)?;
+    let root = std::path::Path::new(root);
+    let existing = manual_target(root, &card.name)?;
+    let path = if let Some(path) = existing { path } else {
+        // Different names can share a slug. Never overwrite the other dossier.
+        let slug = slugify(&card.name);
+        let mut n = 1;
+        loop {
+            let path = root.join("bible").join(if n==1 { format!("{slug}.md") } else { format!("{slug}-{n}.md") });
+            if !path.exists() { break path; }
+            n += 1;
+        }
+    };
+    write_card(root, &path, card)
+}
+
+/// Replace a form-edited dossier, preserving its identity and allowing aliases
+/// to be removed. Renaming retains the old canonical name as an alias so that
+/// existing manuscript mentions still belong to the same character.
+pub fn replace_manual_card(store: &ProjectStore, original: &str, card: &ManualCard) -> Result<()> {
+    validate_card(card)?;
+    let path = manual_target(&store.root, original)?.ok_or_else(|| crate::Error::Invalid("Досьє для редагування не знайдено".into()))?;
+    let mut stmt = store.conn().prepare("SELECT id,canonical_form FROM entities")?;
+    let entities = stmt.query_map([], |r| Ok((r.get::<_,i64>(0)?,r.get::<_,String>(1)?)))?.collect::<std::result::Result<Vec<_>,_>>()?;
+    let id = entities.iter().find(|(_,name)|name.to_lowercase()==original.to_lowercase()).map(|(id,_)|*id)
+        .ok_or_else(||crate::Error::Invalid("Досьє для редагування не знайдено".into()))?;
+    if entities.iter().any(|(other,name)|*other!=id && name.to_lowercase()==card.name.to_lowercase()) {
+        return Err(crate::Error::Invalid("Досьє з таким іменем уже існує".into()));
+    }
+    let mut updated = card.clone();
+    if original.to_lowercase()!=card.name.to_lowercase() && !updated.aliases.iter().any(|a|a.to_lowercase()==original.to_lowercase()) {
+        updated.aliases.push(original.into());
+    }
+    write_card(&store.root, &path, &updated)?;
+    store.conn().execute("UPDATE entities SET canonical_form=?2,type=?3,aliases_json=?4 WHERE id=?1",
+        params![id,updated.name,updated.kind,serde_json::to_string(&updated.aliases)?])?;
+    Ok(())
 }
 
 /// Ім'я → безпечне ім'я файла: літери/цифри лишаються (вкл. кирилицю),

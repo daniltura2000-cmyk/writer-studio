@@ -1385,7 +1385,7 @@ $("dosSave").onclick = async () => {
   const notes = $("dosNotes").value;
   $("dosSave").disabled = true;
   try {
-    await cmd("save_dossier", { name, aliases, kind, notes });
+    await cmd("save_dossier", { name, aliases, kind, notes, original_name: dosEditing });
     $("dossierForm").classList.add("hidden");
     dosEditing = null;
     await loadBible(); // список карток після reindex+sync_bible

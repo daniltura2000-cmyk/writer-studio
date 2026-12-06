@@ -471,8 +471,13 @@ pub fn add_dossier(
 
 /// Saving the editor form is an explicit replacement, including empty notes.
 /// Accepting a name variant still uses add_dossier and preserves existing notes.
-#[tauri::command]
-pub fn save_dossier(root: String, name: String, aliases: Vec<String>, kind: String, notes: String) -> CmdResult<()> {
+#[tauri::command(rename_all = "snake_case")]
+pub fn save_dossier(root: String, name: String, aliases: Vec<String>, kind: String, notes: String, original_name: Option<String>) -> CmdResult<()> {
+    if let Some(original) = original_name {
+        let store = open(&root)?;
+        bible::replace_manual_card(&store, &original, &bible::ManualCard {name, aliases, kind, notes}).map_err(|e|e.to_string())?;
+        return full_pipeline(&store);
+    }
     persist_dossier(root, name, aliases, kind, notes, false)
 }
 
@@ -612,6 +617,7 @@ pub fn barks(root: String) -> CmdResult<Vec<narrative::Bark>> {
 #[tauri::command]
 pub fn episode_validate(root: String, rel: String) -> CmdResult<EpisodeReport> {
     let store = open(&root)?;
+    document_path(&store, &rel.replace('\\', "/"))?;
     let body = indexer::read_body(&store, &rel).map_err(|e| e.to_string())?;
     let fmt = animation::EpisodeFormat::default();
     let check = animation::validate_episode(&body, &fmt);
@@ -935,6 +941,7 @@ pub fn release_set_status(
     pub_date: Option<String>,
 ) -> CmdResult<()> {
     let store = open(&root)?;
+    document_path(&store, &rel.replace('\\', "/"))?;
     release::set_status(&store, &rel, &status, pub_date.as_deref(), &[])
         .map_err(|e| e.to_string())
 }
@@ -1070,13 +1077,44 @@ pub fn run_checks(root: String) -> CmdResult<CheckReport> {
 #[cfg(test)]
 mod tests {
     #[test]
+    fn dossier_rename_keeps_identity_and_explicit_alias_edits() {
+        let root = tmp_root("release-dossier-rename");
+        let store = ProjectStore::init(std::path::Path::new(&root), "novelist-uk", "uk").unwrap();
+        save_dossier(root.clone(), "Міра".into(), vec!["Старий псевдонім".into()], "character".into(), "Їй 25 років.".into(), None).unwrap();
+        let before = run_bible(root.clone()).unwrap().into_iter().find(|c|c.canonical=="Міра").unwrap();
+        save_dossier(root.clone(), "Арія".into(), vec!["Арі".into()], "character".into(), "Нові нотатки.".into(), Some("Міра".into())).unwrap();
+        let cards = run_bible(root.clone()).unwrap();
+        let renamed = cards.iter().find(|c|c.canonical=="Арія").unwrap();
+        assert_eq!(renamed.entity_id, before.entity_id);
+        assert!(renamed.aliases.contains(&"Міра".into()));
+        assert!(!renamed.aliases.contains(&"Старий псевдонім".into()));
+        assert!(!cards.iter().any(|c|c.canonical=="Міра"));
+        save_dossier(root.clone(), "Інша".into(), vec![], "character".into(), "Зберегти.".into(), None).unwrap();
+        assert!(save_dossier(root.clone(), "Інша".into(), vec![], "character".into(), "Не записувати.".into(), Some("Арія".into())).is_err());
+        assert!(existing_dossier_notes(&store,"Арія").unwrap().contains("Нові нотатки."));
+        assert!(std::fs::read_dir(store.root.join(".skri/backups")).unwrap().count()>0);
+    }
+
+    #[test]
+    fn release_commands_refuse_paths_outside_the_book() {
+        let root = tmp_root("release-path-guards");
+        let store = ProjectStore::init(std::path::Path::new(&root), "novelist-uk", "uk").unwrap();
+        let outside = store.root.parent().unwrap().join(format!("outside-release-{}.md",std::process::id()));
+        std::fs::write(&outside,"Не змінювати").unwrap();
+        let rel = format!("../{}",outside.file_name().unwrap().to_string_lossy());
+        assert!(release_set_status(root.clone(),rel.clone(),"published".into(),None).is_err());
+        assert!(episode_validate(root,rel).is_err());
+        assert_eq!(std::fs::read_to_string(&outside).unwrap(),"Не змінювати");
+        std::fs::remove_file(outside).unwrap();
+    }
+    #[test]
     fn dossier_form_can_clear_notes_without_breaking_variant_preservation() {
         let root = tmp_root("dossier-clear");
         let _store = ProjectStore::init(std::path::Path::new(&root), "novelist-uk", "uk").unwrap();
-        save_dossier(root.clone(), "Міра".into(), vec![], "character".into(), "Важливі нотатки.".into()).unwrap();
+        save_dossier(root.clone(), "Міра".into(), vec![], "character".into(), "Важливі нотатки.".into(), None).unwrap();
         add_dossier(root.clone(), "Міра".into(), vec!["Мірочка".into()], "character".into(), "".into()).unwrap();
         assert!(run_bible(root.clone()).unwrap().into_iter().find(|c| c.canonical=="Міра").unwrap().notes.contains("Важливі нотатки."));
-        save_dossier(root.clone(), "Міра".into(), vec!["Мірочка".into()], "character".into(), "".into()).unwrap();
+        save_dossier(root.clone(), "Міра".into(), vec!["Мірочка".into()], "character".into(), "".into(), Some("Міра".into())).unwrap();
         let card = run_bible(root).unwrap().into_iter().find(|c| c.canonical=="Міра").unwrap();
         assert!(card.notes.trim().is_empty());
         assert!(card.aliases.contains(&"Мірочка".into()));
