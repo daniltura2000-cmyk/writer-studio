@@ -194,7 +194,7 @@ test('Enter inside the replace field replaces instead of navigating', () => {
   assert.equal(h.context.editor.selectionStart,0);
 });
 
-test('split view opens another chapter, drafts under draftKey and saves via the protected path', async () => {
+test('split view keeps its own recovery draft and saves via the protected path', async () => {
   const h=harness();
   const docs=[{title:'Начало',path:'001.txt',body:'перша глава'},{title:'Финал',path:'002.txt',body:'остання глава'}];
   h.context.cmdq=async(name,args)=>{
@@ -208,10 +208,10 @@ test('split view opens another chapter, drafts under draftKey and saves via the 
   assert.equal(h.$('splitChapter').children.length,2);
   // за умовчанням — глава, відмінна від ліворуч
   assert.equal(h.$('splitEditor').value,'остання глава');
-  // друк: брудний стан + чернетка під тим самим ключем draftKey
+  // Чернетка правого редактора не витісняє лівий.
   h.$('splitEditor').value='новий текст';h.$('splitEditor').handlers.get('input')();
   assert.equal(h.$('splitState').textContent,'Не сохранено');
-  assert.ok(h.store.has('skri.draft:book|002.txt'));
+  assert.ok(h.store.has('skri.split-draft:'+JSON.stringify(['book','002.txt'])));
   // збереження: save_doc_checked з expected_body + контрольне читання
   const saves=[];
   h.context.cmdq=async(name,args)=>{saves.push([name,args]);
@@ -271,4 +271,95 @@ test('saved workspace paths are remapped simultaneously when chapters trade file
   await h.context.window.workspaceApi.remapPaths(new Map([['001.txt','002.txt'],['002.txt','001.txt']]));
   const saved=JSON.parse(h.store.get('skri.workspace:book'));
   assert.deepEqual(saved,{tabs:['002.txt','001.txt'],active:'001.txt',split:{open:true,path:'002.txt'}});
+});
+test('split recovery cannot overwrite an external edit using the current disk text as a false base',async()=>{
+  const h=harness();let writes=0;
+  h.store.set('skri.draft:book|002.txt',JSON.stringify({body:'Recovered text',base_body:'Old disk text'}));
+  h.context.cmdq=async name=>{
+    if(name==='list_docs')return {ok:[{path:'002.txt',title:'Two'}]};
+    if(name==='read_doc')return {ok:{path:'002.txt',body:'External edit',title:'Two'}};
+    if(name==='save_doc_checked'){writes++;return {ok:null};}
+  };
+  await h.$('btnSplit').click();await h.$('splitSave').click();
+  assert.equal(h.$('splitEditor').value,'Recovered text');
+  assert.equal(writes,0);
+});
+test('typing while another split chapter loads cannot be replaced by the late response',async()=>{
+  const h=harness();
+  h.context.cmdq=async name=>name==='list_docs'?{ok:[{path:'002.txt',title:'Two'},{path:'003.txt',title:'Three'}]}:{ok:{path:'002.txt',body:'Original',title:'Two'}};
+  await h.$('btnSplit').click();
+  let finish;h.context.cmdq=()=>new Promise(resolve=>finish=resolve);
+  h.$('splitChapter').value='003.txt';h.$('splitChapter').dispatchEvent({type:'change'});
+  h.$('splitEditor').value='New typing';h.$('splitEditor').dispatchEvent({type:'input'});
+  finish({ok:{path:'003.txt',body:'Late result',title:'Three'}});await tick();
+  assert.equal(h.$('splitEditor').value,'New typing');
+  assert.equal(h.$('splitChapter').value,'002.txt');
+});
+test('closing a split editor invalidates outstanding reads',async()=>{
+  const h=harness();let finish;
+  h.context.cmdq=async name=>name==='list_docs'?{ok:[{path:'002.txt',title:'Two'}]}:new Promise(resolve=>finish=resolve);
+  const opening=h.$('btnSplit').click();await tick();
+  await h.$('splitClose').click();
+  finish({ok:{path:'002.txt',body:'Late',title:'Two'}});await opening;
+  assert.equal(h.$('splitEditor').value,'');assert.equal(h.$('splitCol').classList.contains('hidden'),true);
+});
+test('left and right drafts for the same chapter remain separate after saving the right pane',async()=>{
+  const h=harness();let disk='Disk';
+  h.context.cmdq=async(name,args)=>{
+    if(name==='list_docs')return {ok:[{path:'001.txt',title:'One'}]};
+    if(name==='read_doc')return {ok:{path:'001.txt',body:disk,title:'One'}};
+    if(name==='save_doc_checked'){disk=args.body;return {ok:null};}
+  };
+  await h.$('btnSplit').click();
+  const leftKey='skri.draft:book|001.txt';h.store.set(leftKey,JSON.stringify({body:'Left unsaved',base_body:'Disk'}));
+  h.$('splitEditor').value='Right unsaved';h.$('splitEditor').dispatchEvent({type:'input'});
+  await h.$('splitSave').click();
+  assert.equal(disk,'Right unsaved');assert.equal(JSON.parse(h.store.get(leftKey)).body,'Left unsaved');
+});
+test('conflicting recovered split text can be saved as a new chapter without touching the external file',async()=>{
+  const h=harness();const calls=[];
+  h.store.set('skri.draft:book|002.txt',JSON.stringify({body:'Recovered',base_body:'Old'}));
+  h.context.cmdq=async(name,args)=>{
+    calls.push([name,args]);
+    if(name==='list_docs')return {ok:[{path:'002.txt',title:'Two'},{path:'003.txt',title:'Copy'}]};
+    if(name==='read_doc')return {ok:{path:args.rel,body:args.rel==='003.txt'?'Recovered':'External',title:'Chapter'}};
+    if(name==='save_doc_copy')return {ok:{path:'003.txt',body:args.body,title:'Copy'}};
+  };
+  await h.$('btnSplit').click();
+  assert.equal(h.$('splitSaveCopy').classList.contains('hidden'),false);
+  await h.$('splitSaveCopy').click();
+  assert.equal(calls.filter(c=>c[0]==='save_doc_checked').length,0);
+  assert.equal(calls.find(c=>c[0]==='save_doc_copy')[1].body,'Recovered');
+  assert.equal(h.$('splitChapter').value,'003.txt');
+});
+test('new typing during split save blocks a chapter rename until all current text is saved',async()=>{
+  const h=harness();let finish;let disk='Disk';
+  h.context.cmdq=async(name,args)=>{
+    if(name==='list_docs')return {ok:[{path:'002.txt',title:'Two'}]};
+    if(name==='read_doc')return {ok:{path:'002.txt',body:disk,title:'Two'}};
+    if(name==='save_doc_checked'){disk=args.body;return new Promise(resolve=>finish=resolve);}
+  };
+  await h.$('btnSplit').click();
+  h.$('splitEditor').value='Submitted';h.$('splitEditor').dispatchEvent({type:'input'});
+  const changing=h.context.window.workspaceApi.beforePathChange();
+  h.$('splitEditor').value='Newer text';h.$('splitEditor').dispatchEvent({type:'input'});
+  finish({ok:null});assert.equal(await changing,false);
+  assert.equal(h.$('splitEditor').value,'Newer text');
+});
+test('split drafts survive cyclic chapter renames without swapping their contents',async()=>{
+  const h=harness(),a='skri.split-draft:'+JSON.stringify(['book','001.txt']),b='skri.split-draft:'+JSON.stringify(['book','002.txt']);
+  h.store.set(a,'A');h.store.set(b,'B');
+  await h.context.window.workspaceApi.remapPaths(new Map([['001.txt','002.txt'],['002.txt','001.txt']]));
+  assert.equal(h.store.get(a),'B');assert.equal(h.store.get(b),'A');
+});
+test('a failed split copy keeps the recovered text and conflict actions available',async()=>{
+  const h=harness();
+  h.store.set('skri.draft:book|002.txt',JSON.stringify({body:'Recovered',base_body:'Old'}));
+  h.context.cmdq=async(name,args)=>{
+    if(name==='list_docs')return {ok:[{path:'002.txt',title:'Two'}]};
+    if(name==='read_doc')return {ok:{path:'002.txt',body:'External',title:'Two'}};
+    if(name==='save_doc_copy')return {err:'disk full'};
+  };
+  await h.$('btnSplit').click();await h.$('splitSaveCopy').click();
+  assert.equal(h.$('splitEditor').value,'Recovered');assert.equal(h.$('splitSaveCopy').classList.contains('hidden'),false);
 });

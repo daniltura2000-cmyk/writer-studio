@@ -1,9 +1,9 @@
 /* Keyboard workspace. Uses the same protected open/save path as the sidebar. */
 (() => {
   const text = {
-    ru: {quick_open:'Перейти к главе', commands:'Команды', focus:'Режим фокуса', exit_focus:'Выйти из фокуса', find:'Найти и заменить', find_ph:'Найти фразу…', query:'Название или несколько букв…', command_query:'Что сделать?', empty:'Ничего не найдено', loading:'Загрузка глав…', keys:'↑ ↓ выбрать · Enter открыть · Esc закрыть', close:'Закрыть', match_case:'Учитывать регистр', previous:'Предыдущее совпадение', next:'Следующее совпадение', find_count:'{current} из {total}', regex:'Регулярное выражение', regex_bad:'Неверный шаблон', replace:'Заменить', replace_all:'Заменить все', replace_ph:'Заменить на…', no_chapter:'Сначала открой главу', new_chapter:'Создать главу', book_search:'Поиск по книге', library:'Мои книги', save:'Сохранить главу', split:'Разделить', split_save:'Сохранить', split_close:'Закрыть разделённый редактор', split_dirty:'Не сохранено', split_saved:'Сохранено в {t}', draft_q:'Восстановить несохранённый текст?', save_err:'Не удалось сохранить', save_mismatch:'Файл не совпал с текстом', ws_save:'Сохранить рабочее место', ws_restore:'Восстановить рабочее место', ws_saved:'Рабочее место сохранено', ws_prompt:'Восстановить сохранённое рабочее место (вкладки и разделённый редактор)?', ws_none:'Сохранённого рабочего места нет', check:'Проверить книгу', theme:'Сменить тему', export_txt:'Экспорт книги в TXT', export_epub:'Экспорт книги в EPUB', history:'История версий', load_error:'Не удалось загрузить главы. Попробуй ещё раз.'},
-    uk: {quick_open:'Перейти до глави', commands:'Команди', focus:'Режим фокусу', exit_focus:'Вийти з фокусу', find:'Знайти і замінити', find_ph:'Знайти фразу…', query:'Назва або кілька літер…', command_query:'Що зробити?', empty:'Нічого не знайдено', loading:'Завантаження глав…', keys:'↑ ↓ вибрати · Enter відкрити · Esc закрити', close:'Закрити', match_case:'Враховувати регістр', previous:'Попередній збіг', next:'Наступний збіг', find_count:'{current} з {total}', regex:'Регулярний вираз', regex_bad:'Шаблон невірний', replace:'Замінити', replace_all:'Замінити всі', replace_ph:'Замінити на…', no_chapter:'Спочатку відкрий главу', new_chapter:'Створити главу', book_search:'Пошук у книзі', library:'Мої книги', save:'Зберегти главу', split:'Розділити', split_save:'Зберегти', split_close:'Закрити роздільний редактор', split_dirty:'Не збережено', split_saved:'Збережено о {t}', draft_q:'Відновити недозбережений текст?', save_err:'Не вдалося зберегти', save_mismatch:'Файл не збігся з текстом', ws_save:'Зберегти робоче місце', ws_restore:'Відновити робоче місце', ws_saved:'Робоче місце збережено', ws_prompt:'Відновити збережене робоче місце (вкладки та роздільний редактор)?', ws_none:'Збереженого робочого місця немає', check:'Перевірити книгу', theme:'Змінити тему', export_txt:'Експорт книги у TXT', export_epub:'Експорт книги у EPUB', history:'Історія версій', load_error:'Не вдалося завантажити глави. Спробуй ще раз.'},
-    en: {quick_open:'Go to chapter', commands:'Commands', focus:'Focus mode', exit_focus:'Leave focus mode', find:'Find and replace', find_ph:'Find a phrase…', query:'Title or a few letters…', command_query:'What would you like to do?', empty:'No results', loading:'Loading chapters…', keys:'↑ ↓ select · Enter open · Esc close', close:'Close', match_case:'Match case', previous:'Previous match', next:'Next match', find_count:'{current} of {total}', regex:'Regular expression', regex_bad:'Bad pattern', replace:'Replace', replace_all:'Replace all', replace_ph:'Replace with…', no_chapter:'Open a chapter first', new_chapter:'Create chapter', book_search:'Search book', library:'My books', save:'Save chapter', split:'Split', split_save:'Save', split_close:'Close split editor', split_dirty:'Unsaved', split_saved:'Saved at {t}', draft_q:'Restore unsaved text?', save_err:'Could not save', save_mismatch:'File did not match the text', ws_save:'Save workspace', ws_restore:'Restore workspace', ws_saved:'Workspace saved', ws_prompt:'Restore the saved workspace (tabs and split editor)?', ws_none:'No saved workspace yet', check:'Check book', theme:'Toggle theme', export_txt:'Export book to TXT', export_epub:'Export book to EPUB', history:'Version history', load_error:'Could not load chapters. Please try again.'},
+    ru: {split_conflict:'Файл изменён извне. Сохрани свою версию отдельной копией.',split_copy:'Сохранить копию',quick_open:'Перейти к главе', commands:'Команды', focus:'Режим фокуса', exit_focus:'Выйти из фокуса', find:'Найти и заменить', find_ph:'Найти фразу…', query:'Название или несколько букв…', command_query:'Что сделать?', empty:'Ничего не найдено', loading:'Загрузка глав…', keys:'↑ ↓ выбрать · Enter открыть · Esc закрыть', close:'Закрыть', match_case:'Учитывать регистр', previous:'Предыдущее совпадение', next:'Следующее совпадение', find_count:'{current} из {total}', regex:'Регулярное выражение', regex_bad:'Неверный шаблон', replace:'Заменить', replace_all:'Заменить все', replace_ph:'Заменить на…', no_chapter:'Сначала открой главу', new_chapter:'Создать главу', book_search:'Поиск по книге', library:'Мои книги', save:'Сохранить главу', split:'Разделить', split_save:'Сохранить', split_close:'Закрыть разделённый редактор', split_dirty:'Не сохранено', split_saved:'Сохранено в {t}', draft_q:'Восстановить несохранённый текст?', save_err:'Не удалось сохранить', save_mismatch:'Файл не совпал с текстом', ws_save:'Сохранить рабочее место', ws_restore:'Восстановить рабочее место', ws_saved:'Рабочее место сохранено', ws_prompt:'Восстановить сохранённое рабочее место (вкладки и разделённый редактор)?', ws_none:'Сохранённого рабочего места нет', check:'Проверить книгу', theme:'Сменить тему', export_txt:'Экспорт книги в TXT', export_epub:'Экспорт книги в EPUB', history:'История версий', load_error:'Не удалось загрузить главы. Попробуй ещё раз.'},
+    uk: {split_conflict:'Файл змінено ззовні. Збережи свою версію окремою копією.',split_copy:'Зберегти копію',quick_open:'Перейти до глави', commands:'Команди', focus:'Режим фокусу', exit_focus:'Вийти з фокусу', find:'Знайти і замінити', find_ph:'Знайти фразу…', query:'Назва або кілька літер…', command_query:'Що зробити?', empty:'Нічого не знайдено', loading:'Завантаження глав…', keys:'↑ ↓ вибрати · Enter відкрити · Esc закрити', close:'Закрити', match_case:'Враховувати регістр', previous:'Попередній збіг', next:'Наступний збіг', find_count:'{current} з {total}', regex:'Регулярний вираз', regex_bad:'Шаблон невірний', replace:'Замінити', replace_all:'Замінити всі', replace_ph:'Замінити на…', no_chapter:'Спочатку відкрий главу', new_chapter:'Створити главу', book_search:'Пошук у книзі', library:'Мої книги', save:'Зберегти главу', split:'Розділити', split_save:'Зберегти', split_close:'Закрити роздільний редактор', split_dirty:'Не збережено', split_saved:'Збережено о {t}', draft_q:'Відновити недозбережений текст?', save_err:'Не вдалося зберегти', save_mismatch:'Файл не збігся з текстом', ws_save:'Зберегти робоче місце', ws_restore:'Відновити робоче місце', ws_saved:'Робоче місце збережено', ws_prompt:'Відновити збережене робоче місце (вкладки та роздільний редактор)?', ws_none:'Збереженого робочого місця немає', check:'Перевірити книгу', theme:'Змінити тему', export_txt:'Експорт книги у TXT', export_epub:'Експорт книги у EPUB', history:'Історія версій', load_error:'Не вдалося завантажити глави. Спробуй ще раз.'},
+    en: {split_conflict:'The file changed outside the editor. Save your version as a separate copy.',split_copy:'Save a copy',quick_open:'Go to chapter', commands:'Commands', focus:'Focus mode', exit_focus:'Leave focus mode', find:'Find and replace', find_ph:'Find a phrase…', query:'Title or a few letters…', command_query:'What would you like to do?', empty:'No results', loading:'Loading chapters…', keys:'↑ ↓ select · Enter open · Esc close', close:'Close', match_case:'Match case', previous:'Previous match', next:'Next match', find_count:'{current} of {total}', regex:'Regular expression', regex_bad:'Bad pattern', replace:'Replace', replace_all:'Replace all', replace_ph:'Replace with…', no_chapter:'Open a chapter first', new_chapter:'Create chapter', book_search:'Search book', library:'My books', save:'Save chapter', split:'Split', split_save:'Save', split_close:'Close split editor', split_dirty:'Unsaved', split_saved:'Saved at {t}', draft_q:'Restore unsaved text?', save_err:'Could not save', save_mismatch:'File did not match the text', ws_save:'Save workspace', ws_restore:'Restore workspace', ws_saved:'Workspace saved', ws_prompt:'Restore the saved workspace (tabs and split editor)?', ws_none:'No saved workspace yet', check:'Check book', theme:'Toggle theme', export_txt:'Export book to TXT', export_epub:'Export book to EPUB', history:'Version history', load_error:'Could not load chapters. Please try again.'},
   };
   const tr = (key, params = {}) => {
     let result = (text[lang] || text.en)[key] || key;
@@ -178,17 +178,20 @@
 
   /* ================= РОЗДІЛЕНИЙ РЕДАКТОР (split view) =================
      Вкладки (docTabs) лишаються для ліворуч панелі; права панель сама
-     обирає главу зі списку, а чернетки обидві панелі пишуть під одним
-     ключем draftKey — як і досі. */
+     обирає главу зі списку. Власні чернетки не витісняють лівий редактор. */
   const splitCol = $('splitCol'), splitEditor = $('splitEditor'), splitSelect = $('splitChapter'), splitState = $('splitState');
   let splitOpen = false, splitPath = null, splitDoc = null, splitDirty = false;
-  let splitRequest = 0, splitSaving = false, splitRoot = null;
+  let splitRequest = 0, splitListRequest = 0, splitSaving = false, splitRoot = null, splitRevision = 0, splitConflict = false;
+  const splitDraftKey = (path, project = root) => 'skri.split-draft:' + JSON.stringify([project,path]);
 
-  function updateSplitState() { splitState.textContent = splitDirty ? tr('split_dirty') : ''; }
+  function updateSplitState() {
+    splitState.textContent = splitConflict ? tr('split_conflict') : splitDirty ? tr('split_dirty') : '';
+    $('splitSaveCopy').classList.toggle('hidden', !splitConflict);
+  }
   async function fillSplitChapters(preferPath) {
-    const gen = projGen;
+    const gen = projGen, request = ++splitListRequest, revision = splitRevision;
     const result = await cmdq('list_docs');
-    if (result.err != null || gen !== projGen || !splitOpen) return;
+    if (result.err != null || gen !== projGen || !splitOpen || request !== splitListRequest || revision !== splitRevision) return;
     const docs = Array.isArray(result.ok) ? result.ok : [];
     splitSelect.replaceChildren();
     for (const doc of docs) {
@@ -204,20 +207,26 @@
   }
   async function openSplitChapter(path, quiet) {
     if (!path) return;
-    const request = ++splitRequest, gen = projGen;
+    const request = ++splitRequest, gen = projGen, revision = splitRevision;
     const result = await cmdq('read_doc', { rel: path });
-    if (result.err != null || request !== splitRequest || gen !== projGen) return;
+    if (request !== splitRequest || gen !== projGen || !splitOpen) return;
+    if (result.err != null || revision !== splitRevision) { splitSelect.value = splitPath || ''; return; }
     const doc = result.ok || {};
     splitDoc = { path: doc.path || path, body: String(doc.body == null ? '' : doc.body).replace(/\r\n/g, '\n'), title: doc.title };
     splitPath = splitDoc.path;
     splitSelect.value = splitPath;
     splitEditor.value = splitDoc.body;
+    splitEditor.disabled = false;
     splitDirty = false;
+    splitConflict = false;
     try {
-      const draft = JSON.parse(localStorage.getItem(draftKey({ path: splitPath }, root)) || 'null');
+      const draft = JSON.parse(localStorage.getItem(splitDraftKey(splitPath)) || localStorage.getItem(draftKey({ path: splitPath }, root)) || 'null');
       if (draft && typeof draft.body === 'string' && draft.body !== splitEditor.value) {
-        if (quiet || confirm(tr('draft_q'))) { splitEditor.value = draft.body; splitDirty = true; }
-        else localStorage.removeItem(draftKey({ path: splitPath }, root));
+        if (quiet || confirm(tr('draft_q'))) {
+          splitEditor.value = draft.body; splitDirty = true;
+          splitConflict = typeof draft.base_body !== 'string' || draft.base_body.replace(/\r\n/g,'\n') !== splitDoc.body;
+        }
+        else localStorage.removeItem(splitDraftKey(splitPath));
       }
     } catch { /* пошкоджену чернетку ігноруємо — як в openDoc */ }
     updateSplitState();
@@ -225,18 +234,23 @@
   function rememberSplitDraft() {
     if (!splitDoc) return;
     try {
-      localStorage.setItem(draftKey({ path: splitDoc.path }, root), JSON.stringify({ body: splitEditor.value, base_body: splitDoc.body, updated: Date.now() }));
-      splitState.textContent = tr('split_dirty');
+      localStorage.setItem(splitDraftKey(splitDoc.path), JSON.stringify({ body: splitEditor.value, base_body: splitConflict ? null : splitDoc.body, updated: Date.now() }));
+      updateSplitState();
     } catch { splitState.textContent = tr('save_err'); }
   }
   async function saveSplit() {
     if (!splitDoc || splitSaving) return false;
+    if (splitConflict) { updateSplitState(); return false; }
     const doc = splitDoc, project = root, body = splitEditor.value, gen = projGen, request = splitRequest;
     splitSaving = true;
     try {
       const saved = await cmdq('save_doc_checked', { root: project, rel: doc.path, body, expected_body: doc.body });
       if (gen !== projGen || request !== splitRequest || splitDoc !== doc) return false;
-      if (saved.err != null) { splitState.textContent = tr('save_err'); return false; }
+      if (saved.err != null) {
+        if (saved.err.includes('EXTERNAL_CHANGE')) { splitConflict = true; rememberSplitDraft(); updateSplitState(); }
+        else splitState.textContent = tr('save_err');
+        return false;
+      }
       const check = await cmdq('read_doc', { root: project, rel: doc.path });
       if (gen !== projGen || request !== splitRequest || splitDoc !== doc) return false;
       const disk = check.err == null && check.ok ? String(check.ok.body == null ? '' : check.ok.body).replace(/\r\n/g, '\n') : null;
@@ -244,11 +258,11 @@
       splitDoc = check.ok;
       splitDirty = splitEditor.value !== body;
       if (splitDirty) rememberSplitDraft();
-      else localStorage.removeItem(draftKey({ path: doc.path }, project));
+      else localStorage.removeItem(splitDraftKey(doc.path, project));
       splitState.textContent = splitDirty
         ? tr('split_dirty')
         : tr('split_saved', { t: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) });
-      return true;
+      return !splitDirty;
     } finally { splitSaving = false; }
   }
   async function toggleSplit(force, preferPath) {
@@ -258,16 +272,33 @@
     splitOpen = open;
     splitCol.classList.toggle('hidden', !open);
     $('btnSplit').setAttribute('aria-pressed', String(open));
-    if (!open) { splitDoc = null; splitPath = null; splitRoot = null; splitEditor.value = ''; updateSplitState(); return; }
+    if (!open) { splitRequest++; splitListRequest++; splitDoc = null; splitPath = null; splitRoot = null; splitConflict = false; splitDirty = false; splitEditor.value = ''; updateSplitState(); return; }
     splitRoot = root;
+    splitEditor.disabled = true;
     await fillSplitChapters(preferPath || null);
     if (splitOpen) splitEditor.focus();
   }
   $('btnSplit').onclick = () => toggleSplit();
   $('splitClose').onclick = () => toggleSplit(false);
   $('splitSave').onclick = () => saveSplit();
+  $('splitSaveCopy').onclick = async () => {
+    if (!splitDoc || splitSaving) return;
+    const doc = splitDoc, project = root, body = splitEditor.value, gen = projGen, request = splitRequest;
+    splitSaving = true;
+    try {
+      const result = await cmdq('save_doc_copy',{root:project,title:doc.title + ' (' + tr('split_copy') + ')',body});
+      if (result.err != null) { if (request === splitRequest && gen === projGen) splitState.textContent = tr('save_err'); return; }
+      // Preserve edits made while the copy was being created.
+      if (request !== splitRequest || gen !== projGen || splitDoc !== doc) return;
+      if (splitEditor.value !== body) { rememberSplitDraft(); return; }
+      localStorage.removeItem(splitDraftKey(doc.path,project));
+      splitDoc = result.ok; splitPath = result.ok.path; splitDirty = false; splitConflict = false;
+      $('btnReloadDocs').click();
+      await fillSplitChapters(splitPath);
+    } finally { splitSaving = false; }
+  };
   splitSelect.addEventListener('change', () => openSplitChapter(splitSelect.value, false));
-  splitEditor.addEventListener('input', () => { if (!splitDoc) return; splitDirty = true; rememberSplitDraft(); });
+  splitEditor.addEventListener('input', () => { splitRevision++; if (!splitDoc) return; splitDirty = true; rememberSplitDraft(); });
 
   /* ================= ЗБЕРЕЖЕНЕ РОБОЧЕ МІСЦЕ =================
      Вкладки + активна глава + split-стан — в localStorage per-проєкт
@@ -311,6 +342,13 @@
   }
   async function remapPaths(renames) {
     const remap = path => renames.get(path) || path;
+    const drafts = [];
+    for (const [from,to] of renames) {
+      const value = localStorage.getItem(splitDraftKey(from));
+      if (value != null) drafts.push([splitDraftKey(to),value]);
+      localStorage.removeItem(splitDraftKey(from));
+    }
+    for (const [key,value] of drafts) localStorage.setItem(key,value);
     const state = readSavedWorkspace();
     if (state) {
       if (Array.isArray(state.tabs)) state.tabs = state.tabs.map(remap);

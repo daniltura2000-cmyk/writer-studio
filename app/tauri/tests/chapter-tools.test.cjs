@@ -91,3 +91,23 @@ test('a late successful save cannot erase a newer draft entered after navigation
   assert.equal(h.$('chapterSynopsis').value,'Newer notes');
   assert.ok([...h.store.values()].some(raw=>raw.includes('Newer notes')));
 });
+test('failed explicit reload preserves the visible unsaved plan and its recovery draft',async()=>{
+  const h=harness();await tick();
+  h.$('chapterSynopsis').value='Do not lose this';h.$('chapterSynopsis').handlers.input();
+  h.context.cmdq=async()=>({err:'disk unavailable'});
+  await h.$('chapterPlanReload').click();await tick();
+  assert.equal(h.$('chapterSynopsis').value,'Do not lose this');
+  assert.ok([...h.store.values()].some(raw=>raw.includes('Do not lose this')));
+});
+test('a malformed stored plan is ignored and Ctrl+S in a plan field saves the plan',async()=>{
+  const h=harness();await tick();
+  const key='skri.plan:'+JSON.stringify(['book','001.txt']);
+  h.store.set(key,JSON.stringify({plan:{synopsis:55},expected:{}}));
+  await h.handlers.get('writer-document-changed')();
+  assert.equal(h.$('chapterSynopsis').value,'Saved');
+  let saved;h.context.cmdq=async(name,args)=>{saved={name,args};return {ok:args.plan};};
+  h.$('chapterSynopsis').value='Shortcut saved';
+  assert.equal(h.context.window.chapterTools.saveIfFocused(h.context.editor),false);
+  assert.equal(h.context.window.chapterTools.saveIfFocused(h.$('chapterSynopsis')),true);await tick();
+  assert.equal(saved.name,'save_chapter_plan');assert.equal(saved.args.plan.synopsis,'Shortcut saved');
+});

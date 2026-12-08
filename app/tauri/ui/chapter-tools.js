@@ -15,7 +15,12 @@
   function message(key) { state = key; $('chapterPlanState').textContent = tr(key); }
   function getDraft(key) {
     if (drafts.has(key)) return drafts.get(key);
-    try { return JSON.parse(localStorage.getItem(key) || 'null'); } catch { return null; }
+    try {
+      const draft = JSON.parse(localStorage.getItem(key) || 'null');
+      const valid = plan => plan && typeof plan.synopsis === 'string' && ['idea','draft','revision','done'].includes(plan.stage);
+      return valid(draft?.plan) && valid(draft?.expected) && Number.isInteger(draft.expected.goal)
+        && (typeof draft.plan.goal === 'string' || typeof draft.plan.goal === 'number') ? draft : null;
+    } catch { return null; }
   }
   function putDraft(key, draft) {
     if (draft) drafts.set(key,draft); else drafts.delete(key);
@@ -51,18 +56,20 @@
       list.append(button);
     });
   }
-  async function load() {
+  async function load(discard = false) {
     const token = ++request;
-    context = null; expected = null; fields.disabled = true;
-    synopsis.value = ''; stage.value = 'draft'; goal.value = '0';
+    const keep = discard && same(context);
+    if (!keep) { context = null; expected = null; synopsis.value = ''; stage.value = 'draft'; goal.value = '0'; }
+    fields.disabled = true;
     $('chapterPlanTitle').textContent = currentDoc?.title || '';
     message(currentDoc ? 'loading' : 'none'); renderOutline(); refreshProgress();
     if (!currentDoc || !root) return;
     const ctx = {book:root,path:currentDoc.path,gen:projGen,key:keyOf(root,currentDoc.path)};
     const result = await cmdq('chapter_plan',{root:ctx.book,rel:ctx.path});
     if (token !== request || !same(ctx)) return;
-    if (result.err != null) { message('error'); return; }
+    if (result.err != null) { fields.disabled = !keep; message('error'); return; }
     context = ctx;
+    if (discard) putDraft(ctx.key,null); // Commit discard only after successful disk read.
     const draft = getDraft(ctx.key);
     const plan = draft?.plan || result.ok;
     expected = draft?.expected || result.ok;
@@ -96,6 +103,10 @@
     $('chapterPlanState').textContent = tr(state); refreshProgress(); renderOutline();
   }
   window.chapterTools = {
+    saveIfFocused:el => {
+      if (![synopsis,stage,goal,$('chapterPlanSave')].includes(el)) return false;
+      save(); return true;
+    },
     commands:() => currentDoc ? [{title:tr('outline'),detail:'',run:() => reveal()}, {title:tr('plan'),detail:'',run:() => reveal('chapterPlan')}] : [],
     remapPaths(moves) {
       const pending = [];
@@ -112,15 +123,14 @@
   $('chapterPlanSave').onclick = save;
   $('chapterPlanReload').onclick = () => {
     if (context && getDraft(context.key) && !confirm(tr('discard'))) return;
-    if (context) putDraft(context.key,null);
-    load();
+    return load(true);
   };
   $('btnChapterTools').onclick = () => reveal();
   $('chapterProgress').onclick = () => reveal('chapterPlan');
   editor.addEventListener('input',() => {refreshProgress(); clearTimeout(timer); timer = setTimeout(renderOutline,150);});
   editor.addEventListener('click',renderOutline);
   editor.addEventListener('keyup',event => {if (event.key.startsWith('Arrow')) renderOutline();});
-  window.addEventListener('writer-document-changed',load);
+  window.addEventListener('writer-document-changed',() => load());
   window.addEventListener('writer-language-changed',translate);
   translate(); load();
 })();
