@@ -162,7 +162,7 @@ pub fn translation_set(root: String, segment_id: i64, text: String, status: Stri
     skri_core::translate::set_translation(&store, segment_id, &text, &status).map_err(|e| e.to_string())
 }
 
-fn open(root: &str) -> CmdResult<ProjectStore> {
+pub(crate) fn open(root: &str) -> CmdResult<ProjectStore> {
     ProjectStore::open(std::path::Path::new(root)).map_err(|e| format!("не вдалося відкрити проєкт: {e}"))
 }
 
@@ -330,7 +330,11 @@ pub fn save_doc_checked(root: String, rel: String, body: String, expected_body: 
     if skri_core::documents::read(&store.root, &rel).map_err(|e| e.to_string())?.body.replace("\r\n", "\n") != expected_body.replace("\r\n", "\n") {
         return Err("EXTERNAL_CHANGE".into());
     }
-    write_doc(root, rel, body)
+    let before=skri_core::documents::read(&store.root,&rel).map_err(|e|e.to_string())?.body;
+    write_doc(root, rel, body.clone())?;
+    // Statistics must never turn a successful manuscript write into a false failure.
+    if let Err(error)=skri_core::author::record_activity(&store,&before,&body){eprintln!("Activity recording failed: {error}");}
+    Ok(())
 }
 
 /// Повний конвеєр індексування (те саме, що `skri index`).
@@ -1689,6 +1693,7 @@ pub fn rename_doc(root: String, path: String, new_title: String) -> CmdResult<St
         }
     }
     skri_core::translate::remap_paths(&store, &[(rel.clone(), new_rel.clone())]).map_err(|e| e.to_string())?;
+    skri_core::author::remap_paths(&store, &[(rel.clone(), new_rel.clone())]).map_err(|e| e.to_string())?;
     update_wiki_links(&store.root, &old_keys, &clean, &new_rel)?;
     store.reindex().map_err(|e| e.to_string())?;
     Ok(new_rel)
@@ -1799,6 +1804,7 @@ pub fn reorder_docs(root: String, paths: Vec<String>) -> CmdResult<Vec<String>> 
         .collect();
     rename_documents_keys(&store.root, &moves)?;
     skri_core::translate::remap_paths(&store, &moves).map_err(|e| e.to_string())?;
+    skri_core::author::remap_paths(&store, &moves).map_err(|e| e.to_string())?;
     store.reindex().map_err(|e| e.to_string())?;
     Ok(plan.into_iter().map(|(_, _, _, nr)| nr).collect())
 }

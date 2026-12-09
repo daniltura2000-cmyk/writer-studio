@@ -1,0 +1,144 @@
+#author {
+  overflow: auto;
+  padding: 24px;
+}
+.author-heading,
+.author-tabs,
+.author-filter {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  align-items: center;
+  margin-bottom: 18px;
+}
+.author-heading h2 {
+  margin: 0;
+}
+.author-heading span {
+  color: var(--mut);
+  flex: 1;
+}
+.author-view label {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 12px 0;
+}
+.author-view input,
+.author-view select,
+.author-view textarea {
+  box-sizing: border-box;
+  max-width: 100%;
+  min-width: 0;
+  background: var(--bg);
+  color: var(--ink);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 9px;
+  font: inherit;
+}
+.author-view textarea {
+  resize: vertical;
+}
+.scene-workspace {
+  display: grid;
+  grid-template-columns: 260px minmax(0, 1fr);
+  gap: 20px;
+}
+#sceneForm {
+  padding: 16px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  align-self: start;
+}
+#sceneForm h3 {
+  margin: 0 0 8px;
+}
+#sceneForm label {
+  margin: 6px 0;
+  font-size: 13px;
+  gap: 4px;
+}
+#sceneForm input,
+#sceneForm select {
+  padding: 6px 8px;
+}
+#sceneSummary {
+  height: 90px;
+  min-height: 70px;
+  max-height: 220px;
+}
+#sceneBoard {
+  display: flex;
+  overflow-x: auto;
+  align-items: flex-start;
+  gap: 12px;
+  padding-bottom: 16px;
+}
+.scene-column {
+  flex: 1 0 240px;
+  background: var(--surface);
+  padding: 12px;
+  border-radius: 12px;
+  min-height: 240px;
+}
+.scene-column h3 {
+  color: var(--acc);
+}
+.scene-card {
+  padding: 14px;
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  margin: 12px 0;
+  overflow-wrap: anywhere;
+}
+.scene-card h4 {
+  margin: 0 0 8px;
+}
+.scene-card p {
+  white-space: pre-wrap;
+}
+.scene-card small {
+  color: var(--mut);
+}
+.scene-card button {
+  font-size: 12px;
+  padding: 5px 8px;
+}
+.scene-card .row {
+  flex-wrap: wrap;
+  margin-top: 12px;
+}
+.template-workspace {
+  display: grid;
+  grid-template-columns: 300px minmax(0, 1fr);
+  gap: 24px;
+}
+.template-workspace textarea {
+  width: 100%;
+  min-height: 400px;
+}
+#dailySummary {
+  padding: 20px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  margin: 16px 0;
+  font-size: 18px;
+}
+#dailyProgress {
+  width: 100%;
+  accent-color: var(--acc);
+}
+#activityHistory p {
+  border-bottom: 1px solid var(--line);
+  padding: 10px;
+}
+@media (max-width: 1000px) {
+  .scene-workspace {
+    grid-template-columns: 230px minmax(0, 1fr);
+  }
+  .template-workspace {
+    grid-template-columns: 250px minmax(0, 1fr);
+  }
+}

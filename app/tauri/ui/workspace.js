@@ -47,7 +47,7 @@
       ['export_epub', '', () => $('exportEpub').click(), !!root],
       ['history', '', () => { showStudio(); if ($('historyPanel').classList.contains('hidden')) $('btnHistory').click(); }, !!currentDoc],
     ].filter(([, , , enabled]) => enabled).map(([key, detail, run]) => ({title:tr(key), detail, run}))
-      .concat(window.chapterTools?.commands?.() || []);
+      .concat(window.chapterTools?.commands?.() || [], window.authorTools?.commands?.() || []);
   }
   function renderResults() {
     const selected = filtered[active];

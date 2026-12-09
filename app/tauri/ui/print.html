@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="uk">
+  <head>
+    <meta charset="UTF-8" />
+    <title>Writer Studio — PDF</title>
+    <link rel="stylesheet" href="print.css" />
+    <style id="paperRules"></style>
+  </head>
+  <body>
+    <header>
+      <strong>Друкований PDF</strong
+      ><label
+        >Формат
+        <select id="paper">
+          <option>A5</option>
+          <option>A4</option>
+        </select></label
+      ><label>Автор <input id="author" maxlength="150" /></label
+      ><button id="savePdf" disabled>Зберегти PDF</button>
+      <p id="printState" role="status">Завантаження збережених глав…</p>
+    </header>
+    <main id="manuscript"></main>
+    <script src="print.js"></script>
+  </body>
+</html>

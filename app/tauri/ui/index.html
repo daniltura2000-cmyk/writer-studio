@@ -5,6 +5,7 @@
 <title>Writer Studio</title>
 <link rel="stylesheet" href="style.css">
 <link rel="stylesheet" href="toolpanel.css">
+<link rel="stylesheet" href="author-tools.css">
 </head>
 <body>
   <!-- Попередження: запуск поза Tauri -->
@@ -90,10 +91,12 @@
     <button class="tab active" data-tab="studio" data-i18n="tab_studio"></button>
     <button class="tab" data-tab="start" data-i18n="tab_start"></button>
     <button class="tab" data-tab="models" data-i18n="tab_models"></button>
+    <button id="authorNav" class="tab" data-tab="author"></button>
   </nav>
 
   <main>
     <!-- ГОЛОВНИЙ РОБОЧИЙ ЕКРАН -->
+    <section id="author" class="screen"></section>
     <section id="studio" class="screen active studio">
       <aside id="side">
         <div class="side-tabs">
@@ -155,6 +158,7 @@
               <button id="exportTxt">TXT</button>
               <button id="exportMd">Markdown</button>
               <button id="exportEpub">EPUB</button>
+              <button id="exportPdf">PDF</button>
             </div>
             <p id="exportResult" class="note" aria-live="polite"></p>
           </details>
@@ -348,5 +352,6 @@
   <script src="workspace.js"></script>
   <script src="chapter-tools.js"></script>
 <script src="toolpanel.js"></script>
+<script src="author-tools.js"></script>
 </body>
 </html>

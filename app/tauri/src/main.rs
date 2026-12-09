@@ -1,6 +1,7 @@
 #![cfg_attr(not(test), windows_subsystem = "windows")]
 
 mod commands;
+mod author_commands;
 use tauri::{Emitter, Manager};
 
 fn main() {
@@ -39,12 +40,24 @@ fn main() {
             Ok(())
         })
         .on_window_event(|window, event| {
+            if window.label() != "main" { return; }
             if let tauri::WindowEvent::CloseRequested { api, .. } = event {
                 api.prevent_close();
                 let _ = window.emit("editor-close-requested", ());
             }
         })
         .invoke_handler(tauri::generate_handler![
+            author_commands::author_scenes,
+            author_commands::author_save_scene,
+            author_commands::author_move_scene,
+            author_commands::author_delete_scene,
+            author_commands::author_activity,
+            author_commands::author_templates,
+            author_commands::author_save_template,
+            author_commands::author_create_from_template,
+            author_commands::open_print_preview,
+            author_commands::print_content,
+            author_commands::print_pdf,
             commands::list_directions,
             commands::model_catalog,
             commands::project_info,

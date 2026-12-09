@@ -8,6 +8,7 @@
 //! - [`presets`] — композабельні пресети жанрів (JSON-маніфести)
 
 pub mod alerts_meta;
+pub mod author;
 pub mod animation;
 pub mod bible;
 pub mod crosspost;

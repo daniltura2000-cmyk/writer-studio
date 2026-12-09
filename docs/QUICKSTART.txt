@@ -1,4 +1,4 @@
-Writer Studio 0.6 — Windows
+Writer Studio 0.7 — Windows
 
 PORTABLE VERSION
 Extract the whole folder and run WriterStudio.exe.
@@ -32,3 +32,10 @@ Copy the whole book folder including .skri when moving a saved plan.
 
 Windows 10/11 x64 and Microsoft Edge WebView2 are required.
 Rust and Node are not required to use the program.
+
+AUTHOR WORKSHOP
+Open Author workshop for scene cards, daily activity and reusable templates.
+Daily progress is the net word-count change between saved versions.
+Templates create new chapters and do not overwrite existing text.
+Print PDF opens an A5/A4 preview; save the PDF into the book exports folder.
+Scenes, activity and custom templates live in .skri/index.db: keep it with the book.

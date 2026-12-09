@@ -1324,6 +1324,7 @@ window.addEventListener("keydown", (e) => {
   if ((e.ctrlKey || e.metaKey) && WriterTools.shortcutKey(e) === "s") {
     e.preventDefault();
     if (window.chapterTools?.saveIfFocused?.(document.activeElement)) return;
+    if (window.authorTools?.saveIfFocused?.(document.activeElement)) return;
     if (document.activeElement === $("splitEditor")) return; // роздільний редактор зберігає себе через workspace.js
     if (document.activeElement === editor || currentDoc) saveDoc();
   }
