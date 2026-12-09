@@ -225,10 +225,11 @@
     templateDirty = false,
     sceneSession = 0,
     sceneSaving = false,
-    templateSelection = "-1";
+    templateSelection = "-1",
+    ready = false;
   const sceneDrafts = new Map(),
     templateDrafts = new Map();
-  const valid = () => book === root && gen === projGen;
+  const valid = () => ready && book === root && gen === projGen;
   const notice = (key) => {
     $("authorNotice").textContent = tr(key);
   };
@@ -292,6 +293,8 @@
     select.value = value;
   }
   function renderBoard() {
+    const project = book,
+      generation = gen;
     const board = $("sceneBoard");
     board.replaceChildren();
     const needle = $("sceneSearch").value.trim().toLocaleLowerCase(),
@@ -331,7 +334,10 @@
         const action = (label, run) => {
           const b = document.createElement("button");
           b.textContent = label;
-          b.onclick = run;
+          b.onclick = () => {
+            if (project === root && generation === projGen && valid())
+              return run();
+          };
           actions.append(b);
         };
         action("✎", () => {
@@ -460,6 +466,16 @@
       generation = projGen;
     const changed = book !== project || gen !== generation;
     if (changed) {
+      ready = false;
+      scenes = [];
+      docs = [];
+      templates = [];
+      $("sceneBoard").replaceChildren();
+      $("activityHistory").replaceChildren();
+      $("dailySummary").textContent = "";
+      $("dailyProgress").value = 0;
+      $("templateChoice").replaceChildren();
+      $("sceneChapter").replaceChildren();
       book = project;
       gen = generation;
       sceneDirty = false;
@@ -480,6 +496,7 @@
       return;
     }
     [scenes, docs, templates] = results.slice(0, 3).map((r) => r.ok);
+    ready = true;
     const selected = $("sceneChapter").value;
     options(
       $("sceneChapter"),

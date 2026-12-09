@@ -38,7 +38,9 @@ function harness() {
     click() {
       return this.onclick?.();
     }
-    requestSubmit() { return this.onsubmit?.({preventDefault(){}}); }
+    requestSubmit() {
+      return this.onsubmit?.({ preventDefault() {} });
+    }
   }
   const $ = (id) => {
     if (!elements.has(id)) elements.set(id, new Element());
@@ -85,7 +87,11 @@ function harness() {
     saveDoc: async () => true,
   });
   vm.runInContext(
-    fs.readFileSync(path.join(__dirname, "../ui/author-tools.js"), "utf8"),
+    fs.readFileSync(
+      process.env.WRITER_AUTHOR_TEST_SOURCE ||
+        path.join(__dirname, "../ui/author-tools.js"),
+      "utf8",
+    ),
     context,
   );
   return { $, context, handlers, storage, calls, initial };
@@ -180,12 +186,74 @@ test("scene draft and template edits persist independently of chapter navigation
   h.handlers.get("writer-document-changed")();
   assert.equal(h.$("sceneTitle").value, "Unsaved scene");
 });
-test('cancelled template switching keeps the chosen name aligned with the visible draft',async()=>{
-  const h=harness();await open(h);h.$('templateBody').value='Keep this draft';h.$('templateBody').handlers.input();h.context.confirm=()=>false;
-  h.$('templateChoice').value='-2';h.$('templateChoice').onchange();assert.equal(h.$('templateChoice').value,'-1');assert.equal(h.$('templateBody').value,'Keep this draft');
+test("cancelled template switching keeps the chosen name aligned with the visible draft", async () => {
+  const h = harness();
+  await open(h);
+  h.$("templateBody").value = "Keep this draft";
+  h.$("templateBody").handlers.input();
+  h.context.confirm = () => false;
+  h.$("templateChoice").value = "-2";
+  h.$("templateChoice").onchange();
+  assert.equal(h.$("templateChoice").value, "-1");
+  assert.equal(h.$("templateBody").value, "Keep this draft");
 });
-test('Ctrl+S in a scene field saves that scene rather than the manuscript',async()=>{
-  const h=harness();await open(h);h.$('sceneTitle').value='Hotkey';h.$('sceneChapter').value='';h.$('sceneStage').value='idea';let saved;
-  h.context.cmdq=async(name,args)=>{if(name==='author_save_scene'){saved=args;return {err:'write failure'};}return {ok:h.initial[name]};};
-  assert.equal(h.context.window.authorTools.saveIfFocused(h.$('sceneTitle')),true);await tick();assert.equal(saved.scene.title,'Hotkey');assert.equal(saved.root,'book');assert.equal(h.context.window.authorTools.saveIfFocused(h.context.editor),false);
+test("Ctrl+S in a scene field saves that scene rather than the manuscript", async () => {
+  const h = harness();
+  await open(h);
+  h.$("sceneTitle").value = "Hotkey";
+  h.$("sceneChapter").value = "";
+  h.$("sceneStage").value = "idea";
+  let saved;
+  h.context.cmdq = async (name, args) => {
+    if (name === "author_save_scene") {
+      saved = args;
+      return { err: "write failure" };
+    }
+    return { ok: h.initial[name] };
+  };
+  assert.equal(
+    h.context.window.authorTools.saveIfFocused(h.$("sceneTitle")),
+    true,
+  );
+  await tick();
+  assert.equal(saved.scene.title, "Hotkey");
+  assert.equal(saved.root, "book");
+  assert.equal(
+    h.context.window.authorTools.saveIfFocused(h.context.editor),
+    false,
+  );
+});
+test("late card actions and form saves cannot target a different book while it loads", async () => {
+  const h = harness();
+  h.initial.author_scenes = [
+    {
+      id: 1,
+      title: "Old card",
+      summary: "",
+      pov: "",
+      stage: "idea",
+      chapter: "",
+      position: 1,
+    },
+  ];
+  await open(h);
+  const column = h.$("sceneBoard").children[0],
+    card = column.children[1],
+    actions = card.children[3],
+    oldDelete = actions.children[3];
+  const mutations = [];
+  h.context.cmdq = (name, args) => {
+    if (name === "author_delete_scene" || name === "author_save_scene")
+      mutations.push([name, args]);
+    return new Promise(() => {});
+  };
+  h.context.root = "other";
+  h.context.projGen = 2;
+  h.handlers.get("writer-document-changed")();
+  oldDelete.click();
+  h.$("sceneTitle").value = "Early new form";
+  h.$("sceneStage").value = "idea";
+  h.$("sceneForm").onsubmit({ preventDefault() {} });
+  assert.equal(mutations.length, 0);
+  assert.equal(h.$("sceneBoard").children.length, 0);
 });
