@@ -3164,7 +3164,7 @@ checksum = "33f4fe9184a62d842c9ef383018f3306d8ba224fd9d836f56d7288308847c256"
 
 [[package]]
 name = "skri-cli"
-version = "0.7.1"
+version = "0.8.0"
 dependencies = [
  "serde_json",
  "skri-core",
@@ -3172,7 +3172,7 @@ dependencies = [
 
 [[package]]
 name = "skri-core"
-version = "0.7.1"
+version = "0.8.0"
 dependencies = [
  "rusqlite",
  "serde",
@@ -3182,7 +3182,7 @@ dependencies = [
 
 [[package]]
 name = "skri-tauri"
-version = "0.7.1"
+version = "0.8.0"
 dependencies = [
  "serde",
  "serde_json",

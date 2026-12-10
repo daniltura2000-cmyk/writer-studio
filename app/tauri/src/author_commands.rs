@@ -216,6 +216,10 @@ mod tests {
             stage: "idea".into(),
             chapter: "../foreign.txt".into(),
             position: 0,
+            location: String::new(),
+            storyline: String::new(),
+            tags: String::new(),
+            story_date: String::new(),
         };
         assert!(author_save_scene(root.clone(), scene, None).is_err());
         let print = print_content(root).unwrap();

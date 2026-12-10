@@ -11,6 +11,10 @@ fn scene(title: &str, chapter: &str) -> Scene {
         stage: "idea".into(),
         chapter: chapter.into(),
         position: 0,
+        location: String::new(),
+        storyline: String::new(),
+        tags: String::new(),
+        story_date: String::new(),
     }
 }
 #[test]
@@ -81,4 +85,42 @@ fn custom_templates_are_portable_and_not_activity() {
     assert_eq!(templates[0].body, "# {{title}}\nМіра");
     assert!(author::activity(&reopened, None).unwrap().days.is_empty());
     assert!(author::save_template(&reopened, "".into(), "Body".into()).is_err());
+}
+#[test]
+fn old_scene_schema_migrates_without_losing_data_and_new_metadata_survives_reopen() {
+    let (root, store) = tmp_project("author-scene-migration");
+    store.conn().execute_batch("CREATE TABLE writer_scenes(id INTEGER PRIMARY KEY,title TEXT NOT NULL,summary TEXT NOT NULL,pov TEXT NOT NULL,stage TEXT NOT NULL,chapter TEXT NOT NULL,position INTEGER NOT NULL); INSERT INTO writer_scenes VALUES(1,'Old','Keep','POV','idea','001.txt',7);").unwrap();
+    let old = author::scenes(&store).unwrap().remove(0);
+    assert_eq!(
+        (old.title.as_str(), old.summary.as_str(), old.position),
+        ("Old", "Keep", 7)
+    );
+    assert_eq!(old.location, "");
+    let mut edited = old.clone();
+    edited.location = "Порт".into();
+    edited.storyline = "Пошук".into();
+    edited.tags = "лист, таємниця".into();
+    edited.story_date = "2024-02-29".into();
+    let saved = author::save_scene(&store, edited, Some(old.clone())).unwrap();
+    assert!(author::delete_scene(&store, old.clone()).is_err());
+    assert!(author::save_scene(&store, old.clone(), Some(old)).is_err());
+    drop(store);
+    let reopened = skri_core::ProjectStore::open(&root).unwrap();
+    assert_eq!(author::scenes(&reopened).unwrap(), vec![saved.clone()]);
+    for date in [
+        "2023-02-29",
+        "0000-01-01",
+        "2024-13-01",
+        "2024-04-31",
+        "foo",
+        "２０２４-01-01",
+    ] {
+        let mut bad = saved.clone();
+        bad.story_date = date.into();
+        assert!(
+            author::save_scene(&reopened, bad, Some(saved.clone())).is_err(),
+            "{date}"
+        );
+    }
+    assert_eq!(author::scenes(&reopened).unwrap(), vec![saved]);
 }

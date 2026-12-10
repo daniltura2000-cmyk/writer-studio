@@ -39,3 +39,11 @@ Daily progress is the net word-count change between saved versions.
 Templates create new chapters and do not overwrite existing text.
 Print PDF opens an A5/A4 preview; save the PDF into the book exports folder.
 Scenes, activity and custom templates live in .skri/index.db: keep it with the book.
+
+SCENE FILTERS, TIMELINE AND SPRINTS (0.8)
+Scene cards support location, storyline, comma-separated tags and an event date.
+Combine the POV, location, storyline and stage filters with text search.
+Timeline sorts Gregorian dates; undated cards appear last. It does not reorder prose.
+Chapter lengths compares saved word counts. Save and refresh to see new text counts.
+Writing sprint in the editor offers 5/15/25/45 minutes, pause, resume and reset.
+The countdown includes PC sleep; changing books or closing the app resets it.

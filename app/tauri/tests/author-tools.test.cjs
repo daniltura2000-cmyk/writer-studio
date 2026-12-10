@@ -34,6 +34,10 @@ function harness() {
     querySelectorAll() {
       return [];
     }
+    querySelector() {
+      return null;
+    }
+    insertAdjacentHTML() {}
     focus() {}
     click() {
       return this.onclick?.();
@@ -97,10 +101,128 @@ function harness() {
   return { $, context, handlers, storage, calls, initial };
 }
 const tick = () => new Promise(setImmediate);
+const scene = (id, title, fields = {}) => ({
+  id,
+  title,
+  summary: "",
+  pov: "",
+  stage: "idea",
+  chapter: "001.txt",
+  position: id,
+  location: "",
+  storyline: "",
+  tags: "",
+  story_date: "",
+  ...fields,
+});
 async function open(h) {
   h.$("authorNav").click();
   await tick();
 }
+test("scene filters combine POV, place, storyline and Unicode tag search", async () => {
+  const h = harness();
+  h.initial.author_scenes = [
+    scene(1, "Порт", {
+      pov: "Міра",
+      location: "Порт",
+      storyline: "Лист",
+      tags: "таємниця",
+    }),
+    scene(2, "Ліс", {
+      pov: "Олег",
+      location: "Ліс",
+      storyline: "Лист",
+      tags: "таємниця",
+    }),
+  ];
+  await open(h);
+  h.$("scenePovFilter").value = "Міра";
+  h.$("sceneLocationFilter").value = "Порт";
+  h.$("sceneLineFilter").value = "Лист";
+  h.$("sceneSearch").value = "ТАЄМНИЦЯ";
+  h.$("sceneSearch").oninput();
+  assert.equal(h.$("sceneBoard").children[0].children.length, 2);
+  assert.equal(
+    h.$("sceneBoard").children[0].children[1].children[0].textContent,
+    "Порт",
+  );
+  h.$("sceneSearch").value = "missing";
+  h.$("sceneSearch").oninput();
+  assert.match(h.$("sceneBoard").children.at(-1).textContent, /Нічого/);
+  h.$("resetSceneFilters").click();
+  assert.equal(h.$("scenePovFilter").value, "");
+  assert.equal(h.$("sceneBoard").children[0].children.length, 3);
+});
+test("timeline sorts dates, keeps stable same-day order and puts undated last without move actions", async () => {
+  const h = harness();
+  h.initial.author_scenes = [
+    scene(1, "Later", { story_date: "2026-12-09" }),
+    scene(2, "Undated"),
+    scene(3, "Earlier", { story_date: "2024-02-29" }),
+    scene(4, "Same day", { story_date: "2024-02-29" }),
+  ];
+  await open(h);
+  h.$("sceneViewMode").value = "timeline";
+  h.$("sceneViewMode").onchange();
+  const groups = h.$("sceneBoard").children;
+  assert.deepEqual(
+    groups.map((c) => c.children[0].textContent),
+    ["2024-02-29", "2026-12-09", "Без дати"],
+  );
+  assert.equal(groups[0].children[1].children[0].textContent, "Earlier");
+  assert.equal(groups[0].children[2].children[0].textContent, "Same day");
+  assert.ok(
+    !groups[0].children[1].children
+      .at(-1)
+      .children.some((b) => b.textContent === "↑"),
+  );
+});
+test("new scene metadata is retained in draft and Ctrl+S sends it to the backend", async () => {
+  const h = harness();
+  await open(h);
+  h.$("sceneLocation").value = "Порт";
+  h.$("sceneLocation").handlers.input();
+  h.$("sceneDate").value = "2024-02-29";
+  h.$("sceneDate").handlers.input();
+  assert.equal(
+    JSON.parse(h.storage.get("skri.scene-form:book")).scene.location,
+    "Порт",
+  );
+  h.context.cmdq = async (name, args) => {
+    h.calls.push([name, args]);
+    return { err: "SCENE_CONFLICT" };
+  };
+  assert.equal(
+    h.context.window.authorTools.saveIfFocused(h.$("sceneLocation")),
+    true,
+  );
+  await tick();
+  assert.equal(h.calls.at(-1)[1].scene.story_date, "2024-02-29");
+  assert.equal(h.$("sceneLocation").value, "Порт");
+});
+test("chapter comparison uses saved counts and old-book buttons cannot navigate after switching", async () => {
+  const h = harness();
+  h.initial.list_docs = [
+    { path: "001.txt", title: "One", word_count: 10 },
+    { path: "002.txt", title: "Two", word_count: 40 },
+  ];
+  await open(h);
+  const rows = h.$("chapterLengths").children;
+  assert.equal(rows[0].children[1].value, 10);
+  assert.equal(rows[0].children[1].max, 40);
+  assert.match(h.$("chapterLengthSummary").textContent, /50/);
+  let opened = 0;
+  h.context.openDoc = async () => {
+    opened++;
+    return true;
+  };
+  await rows[0].click();
+  assert.equal(opened, 1);
+  h.context.root = "other";
+  h.context.projGen = 2;
+  await rows[1].click();
+  assert.equal(opened, 1);
+});
 test("daily target progress uses net saved volume, not gross additions", async () => {
   const h = harness();
   await open(h);

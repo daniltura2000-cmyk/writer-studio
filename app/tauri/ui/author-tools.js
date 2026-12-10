@@ -208,11 +208,92 @@
     <div id="author-templates" class="author-view hidden"><div class="template-workspace"><div><select id="templateChoice"></select><p data-author="template_hint"></p><label><span data-author="title"></span><input id="templateChapterTitle" maxlength="100" required></label><button id="createFromTemplate" data-author="create_chapter"></button><hr><label><span data-author="template_name"></span><input id="templateName" maxlength="200"></label><button id="saveAuthorTemplate" data-author="save_template"></button><button id="templateFromCurrent" data-author="from_current"></button></div><textarea id="templateBody" rows="20"></textarea></div></div>`;
   const stages = ["idea", "draft", "revision", "done"];
   // 'stage' has no separate heading in the compact dictionary.
+  const extra = {
+    uk: {
+      scene_details: "Місце, лінія, теги й дата",
+      location: "Місце",
+      storyline: "Сюжетна лінія",
+      tags: "Теги через кому",
+      story_date: "Дата події",
+      timeline: "Хронологія",
+      board_mode: "За етапами",
+      all_pov: "Усі POV",
+      all_locations: "Усі місця",
+      all_lines: "Усі лінії",
+      no_date: "Без дати",
+      chapter_lengths: "Обсяг глав",
+      lengths_hint:
+        "Порівнюємо збережений текст. Натисни главу, щоб відкрити її. Незбережені зміни з’являться після збереження й оновлення.",
+      total_words: "Усього слів",
+      no_matches: "Нічого не знайдено. Зміни фільтри.",
+      reset_filters: "Скинути фільтри",
+    },
+    ru: {
+      scene_details: "Место, линия, теги и дата",
+      location: "Место",
+      storyline: "Сюжетная линия",
+      tags: "Теги через запятую",
+      story_date: "Дата события",
+      timeline: "Хронология",
+      board_mode: "По этапам",
+      all_pov: "Все POV",
+      all_locations: "Все места",
+      all_lines: "Все линии",
+      no_date: "Без даты",
+      chapter_lengths: "Объём глав",
+      lengths_hint:
+        "Сравниваем сохранённый текст. Нажми главу, чтобы открыть её. Несохранённые изменения появятся после сохранения и обновления.",
+      total_words: "Всего слов",
+      no_matches: "Ничего не найдено. Измени фильтры.",
+      reset_filters: "Сбросить фильтры",
+    },
+    en: {
+      scene_details: "Location, storyline, tags and date",
+      location: "Location",
+      storyline: "Storyline",
+      tags: "Comma-separated tags",
+      story_date: "Event date",
+      timeline: "Timeline",
+      board_mode: "By stage",
+      all_pov: "All POVs",
+      all_locations: "All locations",
+      all_lines: "All storylines",
+      no_date: "Undated",
+      chapter_lengths: "Chapter lengths",
+      lengths_hint:
+        "Compares saved text. Click a chapter to open it. Unsaved changes appear after saving and refreshing.",
+      total_words: "Total words",
+      no_matches: "No matches. Adjust the filters.",
+      reset_filters: "Reset filters",
+    },
+  };
   const tr = (key) =>
-    key === "stage"
+    (extra[lang] || extra.en)[key] ||
+    (key === "stage"
       ? { uk: "Етап роботи", ru: "Этап работы", en: "Writing stage" }[lang] ||
         "Writing stage"
-      : t(key);
+      : t(key));
+  // Keep author metadata separate from the manuscript's plain text.
+  $("scenePov").parentElement?.insertAdjacentHTML(
+    "afterend",
+    `<details id="sceneDetails"><summary data-author="scene_details"></summary><label><span data-author="location"></span><input id="sceneLocation" maxlength="200"></label><label><span data-author="storyline"></span><input id="sceneStoryline" maxlength="200"></label><label><span data-author="tags"></span><input id="sceneTags" maxlength="500"></label><label><span data-author="story_date"></span><input id="sceneDate" type="date" min="0001-01-01" max="9999-12-31"></label></details>`,
+  );
+  section
+    .querySelector(".author-filter")
+    ?.insertAdjacentHTML(
+      "beforeend",
+      `<select id="scenePovFilter"></select><select id="sceneLocationFilter"></select><select id="sceneLineFilter"></select><select id="sceneViewMode"></select><button id="resetSceneFilters" data-author="reset_filters"></button>`,
+    );
+  section
+    .querySelector(".author-tabs")
+    ?.insertAdjacentHTML(
+      "beforeend",
+      `<button data-author-view="lengths" data-author="chapter_lengths"></button>`,
+    );
+  section.insertAdjacentHTML(
+    "beforeend",
+    `<div id="author-lengths" class="author-view hidden"><p data-author="lengths_hint"></p><p id="chapterLengthSummary"></p><div id="chapterLengths"></div></div>`,
+  );
   let book = null,
     gen = 0,
     request = 0,
@@ -243,6 +324,10 @@
       chapter: $("sceneChapter").value,
       stage: $("sceneStage").value,
       position: expected?.position || 0,
+      location: $("sceneLocation").value,
+      storyline: $("sceneStoryline").value,
+      tags: $("sceneTags").value,
+      story_date: $("sceneDate").value,
     };
   }
   function rememberScene() {
@@ -261,6 +346,10 @@
     $("sceneTitle").value = scene?.title || "";
     $("sceneSummary").value = scene?.summary || "";
     $("scenePov").value = scene?.pov || "";
+    $("sceneLocation").value = scene?.location || "";
+    $("sceneStoryline").value = scene?.storyline || "";
+    $("sceneTags").value = scene?.tags || "";
+    $("sceneDate").value = scene?.story_date || "";
     $("sceneChapter").value = scene?.chapter || "";
     $("sceneStage").value = scene?.stage || "idea";
     $("sceneFormHeading").textContent = scene?.title || tr("new_scene");
@@ -302,19 +391,51 @@
     const filtered = scenes.filter(
       (s) =>
         (!filter || s.stage === filter) &&
-        [s.title, s.summary, s.pov]
+        [
+          s.title,
+          s.summary,
+          s.pov,
+          s.location,
+          s.storyline,
+          s.tags,
+          s.story_date,
+          docs.find((d) => d.path === s.chapter)?.title,
+        ]
           .join(" ")
           .toLocaleLowerCase()
-          .includes(needle),
+          .includes(needle) &&
+        [
+          ["scenePovFilter", "pov"],
+          ["sceneLocationFilter", "location"],
+          ["sceneLineFilter", "storyline"],
+        ].every(
+          ([id, key]) => !$(id).value || (s[key] || "").trim() === $(id).value,
+        ),
     );
-    for (const stage of stages) {
-      if (filter && stage !== filter) continue;
+    const timeline = $("sceneViewMode").value === "timeline";
+    const ordered = timeline
+      ? [...filtered].sort(
+          (a, b) =>
+            (a.story_date || "9999-99-99").localeCompare(
+              b.story_date || "9999-99-99",
+            ) ||
+            a.position - b.position ||
+            a.id - b.id,
+        )
+      : filtered;
+    const groups = timeline
+      ? [...new Set(ordered.map((s) => s.story_date || ""))]
+      : stages.filter((s) => !filter || s === filter);
+    board.classList.toggle("scene-timeline", timeline);
+    for (const stage of groups) {
       const column = document.createElement("section");
       column.className = "scene-column";
       const heading = document.createElement("h3");
-      heading.textContent = tr(stage);
+      heading.textContent = timeline ? stage || tr("no_date") : tr(stage);
       column.append(heading);
-      for (const scene of filtered.filter((s) => s.stage === stage)) {
+      for (const scene of ordered.filter((s) =>
+        timeline ? (s.story_date || "") === stage : s.stage === stage,
+      )) {
         const card = document.createElement("article");
         card.className = "scene-card";
         const title = document.createElement("h4");
@@ -324,6 +445,11 @@
         const detail = document.createElement("small");
         detail.textContent = [
           scene.pov,
+          scene.location,
+          scene.storyline,
+          scene.tags,
+          scene.story_date,
+          timeline ? tr(scene.stage) : "",
           docs.find((d) => d.path === scene.chapter)?.title || scene.chapter,
         ]
           .filter(Boolean)
@@ -345,12 +471,14 @@
           fillScene(scene);
           $("sceneTitle").focus();
         });
-        action("↑", () =>
-          mutate("author_move_scene", { id: scene.id, direction: -1 }),
-        );
-        action("↓", () =>
-          mutate("author_move_scene", { id: scene.id, direction: 1 }),
-        );
+        if (!timeline)
+          action("↑", () =>
+            mutate("author_move_scene", { id: scene.id, direction: -1 }),
+          );
+        if (!timeline)
+          action("↓", () =>
+            mutate("author_move_scene", { id: scene.id, direction: 1 }),
+          );
         if (scene.chapter)
           action(tr("open"), async () => {
             const before = projGen;
@@ -370,9 +498,66 @@
     }
     if (!filtered.length) {
       const empty = document.createElement("p");
-      empty.textContent = tr("empty");
+      empty.textContent = tr(scenes.length ? "no_matches" : "empty");
       board.append(empty);
     }
+  }
+  function renderSceneFilters() {
+    for (const [id, key, label] of [
+      ["scenePovFilter", "pov", "all_pov"],
+      ["sceneLocationFilter", "location", "all_locations"],
+      ["sceneLineFilter", "storyline", "all_lines"],
+    ]) {
+      const select = $(id),
+        selected = select.value;
+      const values = [
+        ...new Set(scenes.map((s) => (s[key] || "").trim()).filter(Boolean)),
+      ].sort((a, b) => a.localeCompare(b));
+      options(
+        select,
+        [["", tr(label)], ...values.map((v) => [v, v])],
+        values.includes(selected) ? selected : "",
+      );
+      select.setAttribute("aria-label", tr(label));
+    }
+    options(
+      $("sceneViewMode"),
+      [
+        ["board", tr("board_mode")],
+        ["timeline", tr("timeline")],
+      ],
+      $("sceneViewMode").value || "board",
+    );
+    $("sceneViewMode").setAttribute("aria-label", tr("board"));
+  }
+  function renderLengths() {
+    const project = book,
+      generation = gen,
+      rows = $("chapterLengths");
+    rows.replaceChildren();
+    const counts = docs.map((d) => Math.max(0, Number(d.word_count) || 0));
+    const max = Math.max(1, ...counts);
+    $("chapterLengthSummary").textContent =
+      `${tr("total_words")}: ${counts.reduce((a, b) => a + b, 0)}`;
+    docs.forEach((doc, i) => {
+      const button = document.createElement("button"),
+        label = document.createElement("span"),
+        bar = document.createElement("progress");
+      button.className = "chapter-length";
+      label.textContent = `${doc.title} · ${counts[i]}`;
+      bar.max = max;
+      bar.value = counts[i];
+      bar.setAttribute("aria-label", label.textContent);
+      button.append(label, bar);
+      button.onclick = async () => {
+        if (!valid() || project !== root || generation !== projGen) return;
+        if (await openDoc(doc.path)) {
+          if (project === root && generation === projGen)
+            document.querySelector('nav [data-tab="studio"]').click();
+        }
+      };
+      rows.append(button);
+    });
   }
   async function mutate(name, args) {
     if (!valid()) return;
@@ -471,6 +656,16 @@
       docs = [];
       templates = [];
       $("sceneBoard").replaceChildren();
+      $("chapterLengths").replaceChildren();
+      $("chapterLengthSummary").textContent = "";
+      for (const id of [
+        "sceneSearch",
+        "sceneFilter",
+        "scenePovFilter",
+        "sceneLocationFilter",
+        "sceneLineFilter",
+      ])
+        $(id).value = "";
       $("activityHistory").replaceChildren();
       $("dailySummary").textContent = "";
       $("dailyProgress").value = 0;
@@ -540,7 +735,9 @@
     }
     $("authorBook").textContent =
       $("bookName")?.textContent || project.split(/[\\/]/).pop();
+    renderSceneFilters();
     renderBoard();
+    renderLengths();
     renderTemplates();
     renderActivity(results[3].ok);
   }
@@ -566,8 +763,10 @@
     $("sceneSearch").setAttribute("aria-label", tr("search"));
     $("templateChoice").setAttribute("aria-label", tr("templates"));
     $("templateBody").setAttribute("aria-label", tr("templates"));
+    renderSceneFilters();
     if (book) {
       renderBoard();
+      renderLengths();
       renderTemplates();
     }
   }
@@ -591,7 +790,33 @@
   );
   $("sceneSearch").oninput = renderBoard;
   $("sceneFilter").onchange = renderBoard;
-  for (const id of ["sceneTitle", "sceneSummary", "scenePov"])
+  for (const id of [
+    "scenePovFilter",
+    "sceneLocationFilter",
+    "sceneLineFilter",
+    "sceneViewMode",
+  ])
+    $(id).onchange = renderBoard;
+  $("resetSceneFilters").onclick = () => {
+    for (const id of [
+      "sceneSearch",
+      "sceneFilter",
+      "scenePovFilter",
+      "sceneLocationFilter",
+      "sceneLineFilter",
+    ])
+      $(id).value = "";
+    renderBoard();
+  };
+  for (const id of [
+    "sceneTitle",
+    "sceneSummary",
+    "scenePov",
+    "sceneLocation",
+    "sceneStoryline",
+    "sceneTags",
+    "sceneDate",
+  ])
     $(id).addEventListener("input", rememberScene);
   for (const id of ["sceneChapter", "sceneStage"])
     $(id).addEventListener("change", rememberScene);
@@ -757,6 +982,10 @@
           "scenePov",
           "sceneChapter",
           "sceneStage",
+          "sceneLocation",
+          "sceneStoryline",
+          "sceneTags",
+          "sceneDate",
         ].some((id) => $(id) === el)
       )
         return false;
