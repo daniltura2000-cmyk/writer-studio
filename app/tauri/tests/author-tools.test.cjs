@@ -17,13 +17,21 @@ function harness() {
       this.attrs = {};
       this.handlers = {};
       this.disabled = false;
-      this.classList = { contains: () => true, toggle() {} };
+      const classes = new Set(["active"]);
+      this.classList = {
+        contains: (key) => classes.has(key),
+        toggle(key, value) {
+          if (value === undefined) value = !classes.has(key);
+          if (value) classes.add(key);
+          else classes.delete(key);
+        },
+      };
     }
     append(...e) {
       this.children.push(...e);
     }
-    replaceChildren() {
-      this.children = [];
+    replaceChildren(...children) {
+      this.children = children;
     }
     setAttribute(k, v) {
       this.attrs[k] = v;
@@ -119,6 +127,51 @@ async function open(h) {
   h.$("authorNav").click();
   await tick();
 }
+test("empty scene board has one readable empty state instead of a squeezed extra column", async () => {
+  const h = harness();
+  await open(h);
+  assert.equal(h.$("sceneBoard").children.length, 1);
+  assert.equal(h.$("sceneBoard").children[0].className, "scene-empty");
+  assert.match(h.$("sceneBoard").children[0].textContent, /Немає сцен/);
+});
+test("scene editor is opt-in and cancelling a dirty form cannot silently hide its draft", async () => {
+  const h = harness();
+  await open(h);
+  assert.equal(h.$("sceneForm").classList.contains("hidden"), true);
+  h.$("newScene").click();
+  assert.equal(h.$("sceneForm").classList.contains("hidden"), false);
+  h.$("sceneTitle").value = "Keep my idea";
+  h.$("sceneTitle").handlers.input();
+  h.context.confirm = () => false;
+  h.$("sceneCancel").click();
+  assert.equal(h.$("sceneForm").classList.contains("hidden"), false);
+  assert.equal(h.$("sceneTitle").value, "Keep my idea");
+  assert.ok(h.storage.has("skri.scene-form:book"));
+  h.context.confirm = () => true;
+  h.$("sceneCancel").click();
+  assert.equal(h.$("sceneForm").classList.contains("hidden"), true);
+  assert.equal(h.storage.has("skri.scene-form:book"), false);
+});
+test("saved scene closes the editor, while a failed save keeps the form and notes visible", async () => {
+  const h = harness();
+  await open(h);
+  h.$("newScene").click();
+  h.$("sceneTitle").value = "A scene";
+  h.$("sceneTitle").handlers.input();
+  h.context.cmdq = async (name) =>
+    name === "author_save_scene"
+      ? { err: "Disk error" }
+      : { ok: h.initial[name] };
+  await h.$("sceneForm").requestSubmit();
+  assert.equal(h.$("sceneForm").classList.contains("hidden"), false);
+  assert.equal(h.$("sceneTitle").value, "A scene");
+  h.context.cmdq = async (name, args) =>
+    name === "author_save_scene"
+      ? { ok: { ...args.scene, id: 5, position: 1 } }
+      : { ok: h.initial[name] };
+  await h.$("sceneForm").requestSubmit();
+  assert.equal(h.$("sceneForm").classList.contains("hidden"), true);
+});
 test("scene filters combine POV, place, storyline and Unicode tag search", async () => {
   const h = harness();
   h.initial.author_scenes = [

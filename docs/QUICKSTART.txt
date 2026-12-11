@@ -47,3 +47,11 @@ Timeline sorts Gregorian dates; undated cards appear last. It does not reorder p
 Chapter lengths compares saved word counts. Save and refresh to see new text counts.
 Writing sprint in the editor offers 5/15/25/45 minutes, pause, resume and reset.
 The countdown includes PC sleep; changing books or closing the app resets it.
+
+NEW WORKSPACE (0.9)
+Use the left rail to switch between writing and planning.
+Choose chapters, characters, issues or publishing from Book materials.
+Enter a chapter title and press Enter or +. Leave it blank for a numbered chapter.
+Export and Settings are in the top right. More beside the chapter title contains
+find/replace, outline, split, history and writing tools. Sprint opens on demand.
+Escape closes an open menu first. Both light and dark themes use the same layout.

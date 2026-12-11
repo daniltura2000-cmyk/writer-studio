@@ -339,7 +339,9 @@
       localStorage.setItem(draftKey(), JSON.stringify(draft));
     } catch {}
   }
-  function fillScene(scene = null, base = scene) {
+  function fillScene(scene = null, base = scene, open = !!scene) {
+    $("sceneForm").classList.toggle("hidden", !open);
+    section.classList.toggle("scene-editing", open);
     sceneSession++;
     expected = base;
     sceneDirty = false;
@@ -498,8 +500,9 @@
     }
     if (!filtered.length) {
       const empty = document.createElement("p");
+      empty.className = "scene-empty";
       empty.textContent = tr(scenes.length ? "no_matches" : "empty");
-      board.append(empty);
+      board.replaceChildren(empty);
     }
   }
   function renderSceneFilters() {
@@ -820,16 +823,16 @@
     $(id).addEventListener("input", rememberScene);
   for (const id of ["sceneChapter", "sceneStage"])
     $(id).addEventListener("change", rememberScene);
-  const clearScene = () => {
+  const clearScene = (open = false) => {
     if (sceneDirty && !confirm(tr("cancel") + "?")) return;
-    fillScene();
+    fillScene(null, null, open);
     sceneDrafts.delete(book);
     try {
       localStorage.removeItem(draftKey());
     } catch {}
   };
-  $("newScene").onclick = clearScene;
-  $("sceneCancel").onclick = clearScene;
+  $("newScene").onclick = () => clearScene(true);
+  $("sceneCancel").onclick = () => clearScene(false);
   $("sceneForm").onsubmit = async (e) => {
     e.preventDefault();
     if (!valid() || sceneSaving) return;
@@ -857,7 +860,7 @@
         return;
       }
       if (JSON.stringify(sceneValue()) === JSON.stringify(scene)) {
-        fillScene(r.ok);
+        fillScene(r.ok, r.ok, false);
         sceneDrafts.delete(book);
         try {
           localStorage.removeItem(draftKey());
