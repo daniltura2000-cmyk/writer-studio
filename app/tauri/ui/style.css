@@ -557,7 +557,7 @@ body.focus-mode #editor { padding-left:max(40px,calc((100% - 78ch)/2)); padding-
 }
 
 /* A quiet library and writing workspace, with files always one click away. */
-:root { --bg:#15151b; --bg-deep:#111116; --surface:#1c1c24; --surface-2:#252530; --line:#30303c; --line-soft:#292934; --acc:#aaa2f6; --acc-deep:#8d83df; --acc-bg:rgba(170,162,246,.12); }
+:root:not([data-theme="light"]) { --bg:#15151b; --bg-deep:#111116; --surface:#1c1c24; --surface-2:#252530; --line:#30303c; --line-soft:#292934; --acc:#aaa2f6; --acc-deep:#8d83df; --acc-bg:rgba(170,162,246,.12); }
 header { padding:12px 20px 0; background:var(--bg-deep); }
 .head-row { gap:12px; flex-wrap:nowrap; }
 h1 { font-size:18px; letter-spacing:-.4px; }
