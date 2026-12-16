@@ -74,6 +74,7 @@ function harness() {
     lang: "uk",
     root: "book",
     projGen: 1,
+    sameRoot: (a, b) => a === b,
     currentDoc: { path: "001.txt", title: "One" },
     editor: $("editor"),
     dirty: false,
@@ -127,6 +128,18 @@ async function open(h) {
   h.$("authorNav").click();
   await tick();
 }
+test("new scene starts with the active chapter only when it belongs to this book", async () => {
+  const h = harness();
+  await open(h);
+  h.$("newScene").click();
+  assert.equal(h.$("sceneChapter").value, "001.txt");
+  h.context.currentDoc = { path: "001.txt", project_root: "other" };
+  h.$("newScene").click();
+  assert.equal(h.$("sceneChapter").value, "");
+  h.context.currentDoc = { path: "missing.txt", project_root: "book" };
+  h.$("newScene").click();
+  assert.equal(h.$("sceneChapter").value, "");
+});
 test("empty scene board has one readable empty state instead of a squeezed extra column", async () => {
   const h = harness();
   await open(h);

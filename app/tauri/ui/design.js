@@ -9,6 +9,9 @@
         models: "Модели",
         settings: "Настройки",
         theme: "Сменить тему",
+        rename: "Переименовать главу",
+        openExports: "Открыть папку",
+        exportsError: "Не удалось открыть папку экспорта.",
         export: "Экспорт",
         tools: "Ещё",
         sprint: "Спринт",
@@ -35,6 +38,9 @@
         models: "Моделі",
         settings: "Налаштування",
         theme: "Змінити тему",
+        rename: "Перейменувати главу",
+        openExports: "Відкрити папку",
+        exportsError: "Не вдалося відкрити папку експорту.",
         export: "Експорт",
         tools: "Ще",
         sprint: "Спринт",
@@ -61,6 +67,9 @@
         models: "Models",
         settings: "Settings",
         theme: "Switch theme",
+        rename: "Rename chapter",
+        openExports: "Open folder",
+        exportsError: "Could not open the exports folder.",
         export: "Export",
         tools: "More",
         sprint: "Sprint",
@@ -166,11 +175,43 @@
     dismiss.textContent = "×";
     dismiss.setAttribute("aria-label", t("history_close"));
     dismiss.onclick = () => notice.classList.add("hidden");
-    notice.append($("exportResult"), dismiss);
+    const openExports = document.createElement("button");
+    openExports.id = "openExportFolder";
+    const exportActions = document.createElement("div");
+    exportActions.className = "design-notice-actions";
+    dismiss.className = "design-notice-close";
+    exportActions.append(openExports, dismiss);
+    notice.append($("exportResult"), exportActions);
+    let exportContext = null;
+    openExports.onclick = async () => {
+      const context = exportContext;
+      if (
+        !context ||
+        context.project !== root ||
+        context.generation !== projGen
+      )
+        return;
+      openExports.disabled = true;
+      try {
+        const result = await cmdq("open_exports_folder", {
+          root: context.project,
+        });
+        if (
+          result.err != null &&
+          context.project === root &&
+          context.generation === projGen
+        )
+          alert(tr("exportsError") + "\n" + result.err);
+      } finally {
+        openExports.disabled = false;
+      }
+    };
     document.body.append(notice);
-    const exportObserver = new MutationObserver(() =>
-      notice.classList.toggle("hidden", !$("exportResult").textContent),
-    );
+    const exportObserver = new MutationObserver(() => {
+      const visible = !!$("exportResult").textContent;
+      exportContext = visible ? { project: root, generation: projGen } : null;
+      notice.classList.toggle("hidden", !visible);
+    });
     exportObserver.observe($("exportResult"), {
       childList: true,
       subtree: true,
@@ -191,6 +232,29 @@
     const sprint = menu("designSprint", $("editorHead"), "sprint");
     sprint.content.append(document.querySelector(".writing-sprint"));
     $("editorHead").append($("focusMode"), more.details);
+    function titleAction() {
+      $("docTitle").disabled = !currentDoc;
+      $("docTitle").title = tr("rename");
+      $("docTitle").setAttribute(
+        "aria-label",
+        tr("rename") + (currentDoc ? ": " + currentDoc.title : ""),
+      );
+    }
+    $("docTitle").onclick = () => {
+      if (!currentDoc) return;
+      if (document.body.classList.contains("focus-mode"))
+        $("focusMode").click();
+      document.querySelector('.stab[data-stab="chapters"]').click();
+      window.chaptersApi?.renameCurrent?.();
+    };
+    window.addEventListener("writer-document-changed", titleAction);
+    const titleObserver = new MutationObserver(titleAction);
+    titleObserver.observe($("docTitle"), {
+      childList: true,
+      characterData: true,
+      subtree: true,
+    });
+    window.addEventListener("beforeunload", () => titleObserver.disconnect());
     const miniClock = document.createElement("span");
     miniClock.className = "design-mini-clock";
     function updateClock() {
@@ -241,6 +305,8 @@
 
     function translate() {
       themeLabel();
+      titleAction();
+      openExports.textContent = tr("openExports");
       dismiss.setAttribute("aria-label", t("history_close"));
       const navKeys = ["write", "plan", "help", "models"];
       navButtons.forEach((button, i) => label(button, navKeys[i], navKeys[i]));

@@ -3,7 +3,7 @@ const { test } = require("node:test"),
   fs = require("node:fs"),
   vm = require("node:vm"),
   path = require("node:path");
-function harness(pending = false) {
+function harness(pending = false, language) {
   const elements = new Map(),
     calls = [];
   class El {
@@ -32,9 +32,11 @@ function harness(pending = false) {
     "author",
     "savePdf",
     "printState",
+    "openPdfFolder",
   ])
     elements.set(id, new El());
   get("paper").value = "A5";
+  get("openPdfFolder").hidden = true;
   let finish;
   const content = {
     title: "Українська книга",
@@ -62,13 +64,37 @@ function harness(pending = false) {
     fs.readFileSync(path.join(__dirname, "../ui/print.js"), "utf8"),
     {
       document,
-      window: { __TAURI__: { core: { invoke } }, __PRINT_ROOT__: "book" },
+      window: {
+        __TAURI__: { core: { invoke } },
+        __PRINT_ROOT__: "book",
+        __PRINT_LANGUAGE__: language,
+      },
       requestAnimationFrame: (fn) => fn(),
     },
   );
   return { get, calls, document, finish: () => finish() };
 }
 const tick = () => new Promise(setImmediate);
+test("PDF controls, status and contents follow the selected UI language", async () => {
+  for (const [language, save, contents] of [
+    ["ru", "Сохранить PDF", "Содержание"],
+    ["en", "Save PDF", "Contents"],
+    ["unknown", "Зберегти PDF", "Зміст"],
+  ]) {
+    const h = harness(false, language);
+    await tick();
+    assert.equal(h.get("savePdf").textContent, save);
+    assert.equal(
+      h.get("manuscript").children[1].children[0].textContent,
+      contents,
+    );
+    await h.get("savePdf").onclick();
+    assert.equal(h.get("openPdfFolder").hidden, false);
+    await h.get("openPdfFolder").onclick();
+    assert.equal(h.calls.at(-1)[0], "open_exports_folder");
+    assert.match(h.get("printState").textContent, /exports\/book.pdf/);
+  }
+});
 test("print preview preserves Unicode and literal markup while avoiding a duplicate chapter title", async () => {
   const h = harness();
   await tick();

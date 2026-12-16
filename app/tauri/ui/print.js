@@ -2,6 +2,65 @@
   const $ = (id) => document.getElementById(id),
     invoke = window.__TAURI__.core.invoke;
   const main = $("manuscript");
+  const messages = {
+    uk: {
+      title: "Друкований PDF",
+      format: "Формат",
+      author: "Автор",
+      save: "Зберегти PDF",
+      loading: "Завантаження збережених глав…",
+      contents: "Зміст",
+      hint: "Знімок збережених глав. PDF буде в папці exports усередині книги.",
+      loadError: "Не вдалося підготувати книгу: ",
+      saved: "PDF збережено: ",
+      saveError: "Не вдалося зберегти PDF: ",
+      openFolder: "Відкрити папку",
+      folderError: "Не вдалося відкрити папку: ",
+    },
+    ru: {
+      title: "Печатный PDF",
+      format: "Формат",
+      author: "Автор",
+      save: "Сохранить PDF",
+      loading: "Загрузка сохранённых глав…",
+      contents: "Содержание",
+      hint: "Снимок сохранённых глав. PDF появится в папке exports внутри книги.",
+      loadError: "Не удалось подготовить книгу: ",
+      saved: "PDF сохранён: ",
+      saveError: "Не удалось сохранить PDF: ",
+      openFolder: "Открыть папку",
+      folderError: "Не удалось открыть папку: ",
+    },
+    en: {
+      title: "Print PDF",
+      format: "Paper",
+      author: "Author",
+      save: "Save PDF",
+      loading: "Loading saved chapters…",
+      contents: "Contents",
+      hint: "Snapshot of saved chapters. The PDF will be in the book's exports folder.",
+      loadError: "Could not prepare the book: ",
+      saved: "PDF saved: ",
+      saveError: "Could not save PDF: ",
+      openFolder: "Open folder",
+      folderError: "Could not open folder: ",
+    },
+  };
+  const language = Object.hasOwn(messages, window.__PRINT_LANGUAGE__)
+    ? window.__PRINT_LANGUAGE__
+    : "uk";
+  const tr = (key) => messages[language][key];
+  document.documentElement?.setAttribute("lang", language);
+  for (const [id, key] of [
+    ["printTitle", "title"],
+    ["paperLabel", "format"],
+    ["authorLabel", "author"],
+    ["savePdf", "save"],
+    ["openPdfFolder", "openFolder"],
+    ["printState", "loading"],
+  ]) {
+    if ($(id)) $(id).textContent = tr(key);
+  }
   let loaded = false;
   function paper() {
     const size = $("paper").value;
@@ -31,7 +90,7 @@
       main.append(cover);
       const contents = document.createElement("section");
       contents.className = "contents";
-      contents.append(el("h2", "Зміст"));
+      contents.append(el("h2", tr("contents")));
       const list = document.createElement("ol");
       contents.append(list);
       main.append(contents);
@@ -76,11 +135,10 @@
       });
       loaded = true;
       $("savePdf").disabled = false;
-      $("printState").textContent =
-        "Знімок збережених глав. PDF буде в папці exports усередині книги.";
+      $("printState").textContent = tr("hint");
     })
     .catch((error) => {
-      $("printState").textContent = "Не вдалося підготувати книгу: " + error;
+      $("printState").textContent = tr("loadError") + error;
     });
   $("savePdf").onclick = async () => {
     if (!loaded) return;
@@ -96,13 +154,24 @@
         root: window.__PRINT_ROOT__,
         paper: $("paper").value,
       });
-      $("printState").textContent = "PDF збережено: " + path;
+      $("printState").textContent = tr("saved") + path;
+      $("openPdfFolder").hidden = false;
     } catch (error) {
-      $("printState").textContent = "Не вдалося зберегти PDF: " + error;
+      $("printState").textContent = tr("saveError") + error;
     } finally {
       $("savePdf").disabled = false;
       $("paper").disabled = false;
       $("author").disabled = false;
+    }
+  };
+  $("openPdfFolder").onclick = async () => {
+    $("openPdfFolder").disabled = true;
+    try {
+      await invoke("open_exports_folder", { root: window.__PRINT_ROOT__ });
+    } catch (error) {
+      $("printState").textContent = tr("folderError") + error;
+    } finally {
+      $("openPdfFolder").disabled = false;
     }
   };
 })();

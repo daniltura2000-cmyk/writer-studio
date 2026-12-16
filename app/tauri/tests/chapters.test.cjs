@@ -49,6 +49,7 @@ class El {
     }
     return null;
   }
+  querySelectorAll(sel) { return this.children.flatMap(c => [...(matchesSel(c,sel)?[c]:[]), ...c.querySelectorAll(sel)]); }
   closest(sel) { let n = this; while (n) { if (matchesSel(n, sel)) return n; n = n.parent; } return null; }
   focus() {}
 }
@@ -111,6 +112,14 @@ function docRow(h, path, title) {
   return { row, docBtn, ren };
 }
 function clickDocList(h, target) { h.$('docList').fire('click', { target }); }
+test('current-title action uses the existing protected chapter rename', async()=>{
+  const h=harness();h.context.currentDoc={path:'a.txt',title:'Начало',body:'Text'};h.fireDoc();
+  const {row,docBtn}=docRow(h,'a.txt','Начало');docBtn.dataset.path='a.txt';h.$('docList').append(row);
+  assert.equal(h.context.window.chaptersApi.renameCurrent(),true);
+  const input=row.querySelector('input');assert.equal(input.value,'Начало');input.value='Платформа';
+  input.fire('keydown',{key:'Enter',preventDefault(){}});await h.tick();
+  const rename=h.calls.find(([name])=>name==='rename_doc');assert.equal(rename[1].path,'a.txt');assert.equal(rename[1].new_title,'Платформа');
+});
 
 /* ================= 1. ВКЛАДКИ ================= */
 

@@ -826,6 +826,17 @@
   const clearScene = (open = false) => {
     if (sceneDirty && !confirm(tr("cancel") + "?")) return;
     fillScene(null, null, open);
+    if (open) {
+      if (
+        valid() &&
+        currentDoc &&
+        (!currentDoc.project_root || sameRoot(currentDoc.project_root, book)) &&
+        docs.some((doc) => doc.path === currentDoc.path)
+      ) {
+        $("sceneChapter").value = currentDoc.path;
+      }
+      $("sceneTitle").focus();
+    }
     sceneDrafts.delete(book);
     try {
       localStorage.removeItem(draftKey());
@@ -972,7 +983,7 @@
       return;
     }
     if (project !== root || generation !== projGen) return;
-    const r = await cmdq("open_print_preview", { root: project });
+    const r = await cmdq("open_print_preview", { root: project, language: lang });
     if (r.err != null) alert(tr("error") + "\n" + r.err);
   };
   $("authorPdf").onclick = () => $("exportPdf").click();

@@ -163,6 +163,7 @@
     if (docBtn) docBtn.classList.add("hidden");
     row.append(form);
     input.focus();
+    input.select?.();
   }
 
   // rename_doc і reorder_docs можуть ЗМІНИТИ шлях (новий слаг / префікс NNN-),
@@ -426,6 +427,13 @@
      listTabs/setTabs — знімок і відновлення вкладок без повторного
      відкриття глав (відкриває активну глава після відновлення). */
   window.chaptersApi = {
+    renameCurrent: () => {
+      if (!currentDoc) return false;
+      const row = [...$("docList").querySelectorAll(".docrow")].find(row => row.querySelector(".doc")?.dataset.path === currentDoc.path);
+      if (!row) return false;
+      startRename(row, currentDoc.path);
+      return true;
+    },
     listTabs: () => openTabs.slice(),
     setTabs: (paths) => {
       openTabs = (Array.isArray(paths) ? paths : []).filter((p) => typeof p === "string");

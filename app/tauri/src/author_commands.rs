@@ -1,6 +1,45 @@
 use crate::commands::{list_docs, new_doc, open, read_doc, write_doc};
 use skri_core::author::{self, Scene};
 type R<T> = Result<T, String>;
+fn checked_exports_directory(
+    book: &std::path::Path,
+    exports: &std::path::Path,
+) -> R<std::path::PathBuf> {
+    let book = book.canonicalize().map_err(|e| e.to_string())?;
+    let folder = exports.canonicalize().map_err(|e| e.to_string())?;
+    if !folder.is_dir() || !folder.starts_with(&book) {
+        return Err("Export directory outside book or not a directory".into());
+    }
+    Ok(folder)
+}
+fn explorer_path(path: &std::path::Path) -> String {
+    let text = path.to_string_lossy();
+    if let Some(unc) = text.strip_prefix(r"\\?\UNC\") {
+        format!(r"\\{}", unc)
+    } else {
+        text.strip_prefix(r"\\?\").unwrap_or(&text).to_owned()
+    }
+}
+#[tauri::command]
+pub fn open_exports_folder(root: String) -> R<()> {
+    let store = open(&root)?;
+    let folder = checked_exports_directory(&store.root, &store.root.join("exports"))?;
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        std::process::Command::new("explorer.exe")
+            .arg(explorer_path(&folder))
+            .creation_flags(0x08000000)
+            .spawn()
+            .map_err(|e| e.to_string())?;
+        Ok(())
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = explorer_path(&folder);
+        Err("Folder opening is supported on Windows".into())
+    }
+}
 #[tauri::command]
 pub fn author_scenes(root: String) -> R<Vec<Scene>> {
     author::scenes(&open(&root)?).map_err(|e| e.to_string())
@@ -71,8 +110,15 @@ pub fn print_content(root: String) -> R<PrintContent> {
     Ok(PrintContent { title, chapters })
 }
 #[tauri::command]
-pub async fn open_print_preview(app: tauri::AppHandle, root: String) -> R<()> {
+pub async fn open_print_preview(
+    app: tauri::AppHandle,
+    root: String,
+    language: Option<String>,
+) -> R<()> {
     open(&root)?;
+    let language = language
+        .filter(|value| matches!(value.as_str(), "uk" | "ru" | "en"))
+        .unwrap_or_else(|| "uk".into());
     let stamp = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map_err(|e| e.to_string())?
@@ -85,8 +131,9 @@ pub async fn open_print_preview(app: tauri::AppHandle, root: String) -> R<()> {
     .title("Writer Studio — PDF")
     .inner_size(900., 850.)
     .initialization_script(format!(
-        "window.__PRINT_ROOT__={};",
-        serde_json::to_string(&root).map_err(|e| e.to_string())?
+        "window.__PRINT_ROOT__={};window.__PRINT_LANGUAGE__={};",
+        serde_json::to_string(&root).map_err(|e| e.to_string())?,
+        serde_json::to_string(&language).map_err(|e| e.to_string())?
     ))
     .build()
     .map_err(|e| e.to_string())?;
@@ -186,6 +233,30 @@ pub async fn print_pdf(window: tauri::WebviewWindow, root: String, paper: String
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn export_folder_is_existing_directory_inside_book() {
+        let (root, _) = skri_core::tests_common::tmp_project("exports-folder");
+        let (foreign, _) = skri_core::tests_common::tmp_project("foreign-exports");
+        let exports = root.join("exports");
+        assert!(checked_exports_directory(&root, &exports).is_err());
+        std::fs::create_dir_all(&exports).unwrap();
+        assert_eq!(
+            checked_exports_directory(&root, &exports).unwrap(),
+            exports.canonicalize().unwrap()
+        );
+        assert!(checked_exports_directory(&root, &foreign).is_err());
+        let file = exports.join("book.txt");
+        std::fs::write(&file, "text").unwrap();
+        assert!(checked_exports_directory(&root, &file).is_err());
+        assert_eq!(
+            explorer_path(std::path::Path::new(r"\\?\C:\My books\exports")),
+            r"C:\My books\exports"
+        );
+        assert_eq!(
+            explorer_path(std::path::Path::new(r"\\?\UNC\server\books\exports")),
+            r"\\server\books\exports"
+        );
+    }
     #[test]
     fn template_creates_new_chapter_and_does_not_inflate_daily_activity() {
         let (path, _) = skri_core::tests_common::tmp_project("author-command");

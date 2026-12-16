@@ -1103,17 +1103,25 @@ $("setupOpen").onclick = async () => {
 $("createBookForm").onsubmit = async (event) => {
   event.preventDefault();
   if ($("setupCreate").disabled) return;
-  if (!(await leaveDraft())) return;
   $("setupCreate").disabled = true;
   try {
-    const title = $("bookTitle").value.trim() || t("book_default");
+    if (!(await leaveDraft())) return;
+    const requestedTitle = $("bookTitle").value;
+    const title = requestedTitle.trim() || t("book_default");
     const book = await cmd("create_book", { title, preset: $("setupPreset").value, chapter_title: t("chapter_first") });
     $("setupMsg").textContent = "";
     if (await openProject(book.root) === true) {
       $("bookName").textContent = book.title;
-      const docs = await cmd("list_docs");
-      if (docs.length) await openDoc(docs.find(d => d.path === localStorage.getItem("skri.lastdoc:" + root))?.path || docs[0].path);
-      $("bookTitle").value = "";
+      const docs = await cmd("list_docs", {root: book.root});
+      if (!sameRoot(root, book.root)) return;
+      if (docs.length) {
+        const opened = await openDoc(docs.find(d => d.path === localStorage.getItem("skri.lastdoc:" + root))?.path || docs[0].path);
+        if (opened && sameRoot(root, book.root)) {
+          document.querySelector('nav [data-tab="studio"]').click();
+          editor.focus();
+        }
+      }
+      if ($("bookTitle").value === requestedTitle) $("bookTitle").value = "";
     }
   } catch (e) { $("setupMsg").textContent = t("setup_create_fail") + " " + e; }
   finally { $("setupCreate").disabled = false; }
@@ -1169,16 +1177,39 @@ async function loadDocs() {
 }
 $("btnReloadDocs").onclick = loadDocs;
 
-$("btnNewDoc").onclick = async () => {
-  if (!root) { showSetup(false); return; }
-  if (!(await leaveDraft())) return;
-  const docs = await cmd("list_docs");
-  const title = $("newDocTitle").value.trim() || t("new_chapter_default") + " " + (docs.length + 1);
-  $("newDocTitle").value = "";
-  const rel = await cmd("new_doc", { title: title.trim() || t("new_chapter_default") });
-  await loadDocs();
-  await openDoc(rel);
-};
+let creatingDoc = false;
+async function createChapter() {
+  if (creatingDoc) return false;
+  if (!root) { showSetup(false); return false; }
+  const project = root, generation = projGen, navigation = docRequest;
+  const field = $("newDocTitle"), requested = field.value;
+  const active = () => project === root && generation === projGen;
+  creatingDoc = true;
+  $("btnNewDoc").disabled = true;
+  try {
+    if (!(await leaveDraft()) || !active() || navigation !== docRequest) return false;
+    const revision = editorRevision;
+    const docs = await cmdq("list_docs", {root:project});
+    if (!active() || navigation !== docRequest || revision !== editorRevision || dirty) return false;
+    if (docs.err != null) { alert(t("setup_create_fail") + " " + docs.err); return false; }
+    const title = requested.trim() || t("new_chapter_default") + " " + (docs.ok.length + 1);
+    const result = await cmdq("new_doc", {root:project, title});
+    if (!active()) return false;
+    if (result.err != null) { alert(t("setup_create_fail") + " " + result.err); return false; }
+    const untouched = field.value === requested;
+    if (untouched) field.value = "";
+    await loadDocs();
+    if (active() && navigation === docRequest && revision === editorRevision && !dirty && untouched) {
+      const opened = await openDoc(result.ok);
+      if (opened && active() && currentDoc?.path === result.ok) editor.focus();
+    }
+    return true;
+  } finally {
+    creatingDoc = false;
+    $("btnNewDoc").disabled = false;
+  }
+}
+$("btnNewDoc").onclick = createChapter;
 
 // шапка метаданих редактора (pub_status тощо) — спільна для openDoc і
 // FQA-08 (оновлення після release_set_status)

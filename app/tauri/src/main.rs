@@ -48,6 +48,7 @@ fn main() {
         })
         .invoke_handler(tauri::generate_handler![
             author_commands::author_scenes,
+            author_commands::open_exports_folder,
             author_commands::author_save_scene,
             author_commands::author_move_scene,
             author_commands::author_delete_scene,
