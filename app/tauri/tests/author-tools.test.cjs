@@ -483,3 +483,17 @@ test("template titles containing dollar tokens are literal and rapid clicks crea
   assert.equal(writes.length, 1);
   assert.equal(writes[0][1].body, "# Акт $&");
 });
+
+test("article starts in the first blank section instead of after the conclusion", async () => {
+  const h = harness();
+  await open(h);
+  const article = "# Тема\n\n## Головна думка\n\n## Докази\n\n## Висновок\n\n";
+  h.$("templateBody").value = article;
+  h.context.openDoc = async () => { h.context.editor.value = article; return true; };
+  let caret;
+  h.context.editor.setSelectionRange = (a,b) => { caret = [a,b]; };
+  await h.$("createFromTemplate").click();
+  const start = article.indexOf("\n\n## Докази") + 1;
+  assert.deepEqual(caret, [start,start]);
+  assert.equal(h.context.editor.value, article);
+});

@@ -974,6 +974,13 @@
       if (await openDoc(r.ok)) {
         document.querySelector('nav [data-tab="studio"]').click();
         editor.focus();
+        // Start inside the first empty section, keeping custom prose untouched.
+        const first = /^##[ \t]+[^\n]+\n(?=\n)/m.exec(editor.value);
+        if (first && editor.value === body.replace(/\r\n/g, "\n")) {
+          const caret = first.index + first[0].length;
+          editor.setSelectionRange(caret, caret);
+          editor.scrollTop = 0;
+        }
       }
     } finally {
       button.disabled = false;
