@@ -92,7 +92,7 @@ function harness(overrides = {}) {
     loadDocs: async () => { loads++; },
     updateCounts: () => {},
     rememberDraft: () => { remembers.push(context.currentDoc && context.currentDoc.path); },
-    currentDoc: null, dirty: false, root: 'book', skipDraftPrompt: false, saveDoc: async () => true,
+    currentDoc: null, dirty: false, root: 'book', projGen: 1, docRequest: 1, saveDoc: async () => true,
     setTimeout, clearTimeout,
   });
   vm.runInContext(fs.readFileSync(path.join(__dirname, '../ui/chapters.js'), 'utf8'), context);
@@ -148,12 +148,10 @@ test("перемикання вкладки запам'ятовує чернет
   h.context.dirty = true;
   const seen = [];
   const origOpen = h.context.openDoc;
-  h.context.openDoc = async (p) => { seen.push(h.context.skipDraftPrompt); return origOpen(p); };
-  h.$('docTabs').children[0].onclick(); // клік по вкладці Alpha
-  await h.tick();
-  assert.deepEqual(seen, [true]); // skipDraftPrompt увімкнений на час openDoc
-  assert.deepEqual(h.remembers, ['b.txt']); // чернетку збережено за СТАРОЮ главою
-  assert.equal(h.context.skipDraftPrompt, false);
+  h.context.saveDoc = async () => { seen.push("saved"); h.context.dirty = false; return true; };
+  h.context.openDoc = async (p, restore) => { seen.push(restore); return origOpen(p); };
+  await h.$('docTabs').children[0].onclick();
+  assert.deepEqual(seen, ["saved", true]);
   assert.deepEqual(h.opened, ['a.txt']); // відкрито ту главу, по якій клікнули
 });
 
@@ -398,7 +396,7 @@ test('список глав рендерить кнопки перейменув
       { path: '001.txt', title: 'А', word_count: 5 },
       { path: '002.txt', title: 'Б', word_count: 7 },
     ] }),
-    currentDoc: null, root: 'book', projGen: 1,
+    currentDoc: null, root: 'book', projGen: 1, listRequest: 0,
     openDoc: async () => {},
   });
   const start = appSource.indexOf('async function loadDocs()');
@@ -431,4 +429,20 @@ test('chaptersApi знімає і відновлює вклад для збер�
   assert.equal(bar.classList.contains('hidden'), false);
   api.setTabs([]);
   assert.equal(bar.classList.contains('hidden'), true);
+});
+
+test('failed disk write blocks switching and closing the unsaved tab', async () => {
+  const h = harness();
+  for (const path of ['a.txt', 'b.txt']) {
+    h.context.currentDoc = { path, title: path };
+    h.fireDoc();
+  }
+  h.context.dirty = true;
+  h.context.saveDoc = async () => false;
+  await h.$('docTabs').children[0].onclick();
+  await h.$('docTabs').children[1].children[1].onclick({ stopPropagation() {} });
+  assert.equal(h.context.currentDoc.path, 'b.txt');
+  assert.equal(h.context.dirty, true);
+  assert.equal(h.$('docTabs').children.length, 2);
+  assert.deepEqual(h.opened, []);
 });

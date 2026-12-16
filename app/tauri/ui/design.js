@@ -3,6 +3,17 @@
   function init() {
     const copy = {
       ru: {
+        sidebar: "Боковая панель",
+        appearance: "Вид текста",
+        font: "Шрифт",
+        size: "Размер",
+        width: "Ширина строки",
+        narrow: "Узкая",
+        normal: "Обычная",
+        wide: "Широкая",
+        chapter: "Глава",
+        findBook: "Поиск по книге",
+        reset: "Вернуть стандартные",
         write: "Писать",
         plan: "План",
         help: "Помощь",
@@ -32,6 +43,17 @@
         refresh: "Обновить список глав",
       },
       uk: {
+        sidebar: "Бічна панель",
+        appearance: "Вигляд тексту",
+        font: "Шрифт",
+        size: "Розмір",
+        width: "Ширина рядка",
+        narrow: "Вузька",
+        normal: "Звичайна",
+        wide: "Широка",
+        chapter: "Глава",
+        findBook: "Пошук у книзі",
+        reset: "Повернути стандартні",
         write: "Писати",
         plan: "План",
         help: "Допомога",
@@ -61,6 +83,17 @@
         refresh: "Оновити список глав",
       },
       en: {
+        sidebar: "Sidebar",
+        appearance: "Text appearance",
+        font: "Font",
+        size: "Size",
+        width: "Line width",
+        narrow: "Narrow",
+        normal: "Regular",
+        wide: "Wide",
+        chapter: "Chapter",
+        findBook: "Search book",
+        reset: "Restore defaults",
         write: "Write",
         plan: "Plan",
         help: "Help",
@@ -92,10 +125,14 @@
     };
     const tr = (key) => (copy[lang] || copy.en)[key];
     const paths = {
+      feather: "M3 21 16 8M6 18l1-7 8-8a4.25 4.25 0 0 1 6 6l-4 4h-4l2 2-3 3Z",
+      panel: "M3 5h18v14H3zM10 5v14",
+      books: "M4 4h4v16H4zM10 4v16M13 5l4-1 4 15-4 1z",
+      timer: "M9 2h6M12 6v-4M20 14a8 8 0 1 1-16 0 8 8 0 1 1 16 0M12 10v4l3 1",
       write: "M4 20h4L20 8l-4-4L4 16v4ZM14 6l4 4M4 4h6M4 8h4",
       plan: "M4 4h6v6H4zM14 4h6v10h-6zM4 14h6v6H4zM14 18h6",
       help: "M9 9a3 3 0 1 1 5 2c-1 1-2 1-2 3M12 18h.01M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0Z",
-      models: "M5 7h14M5 17h14M8 4v6M16 14v6",
+      models: "M12 2 3 7v10l9 5 9-5V7ZM3 7l9 5 9-5M12 12v10",
       search: "M20 20l-5-5M17 10a7 7 0 1 1-14 0 7 7 0 0 1 14 0Z",
       settings: "M4 7h16M4 17h16M8 4v6M16 14v6",
       export: "M12 3v12m-4-4 4 4 4-4M4 15v5h16v-5",
@@ -136,7 +173,7 @@
       content.addEventListener(
         "click",
         (event) => {
-          if (event.target.closest("button")) {
+          if (event.target.closest("button") && id !== "typeMenu") {
             details.open = false;
             summary.focus();
           }
@@ -146,7 +183,7 @@
       menus.push(details);
       return { details, summary, content, key, symbol };
     }
-    document.querySelector(".brand .logo").replaceChildren(icon("write"));
+    document.querySelector(".brand .logo").replaceChildren(icon("feather"));
     const head = document.querySelector(".head-tools");
     const exportMenu = menu("designExport", head, "export", "export");
     for (const id of ["exportPdf", "exportEpub", "exportTxt", "exportMd"])
@@ -229,10 +266,67 @@
       "btnToolpanel",
     ])
       if ($(id)) more.content.append($(id));
-    const sprint = menu("designSprint", $("editorHead"), "sprint");
+    const sprint = menu("designSprint", $("editorHead"), "sprint", "timer");
     sprint.content.append(document.querySelector(".writing-sprint"));
     $("editorHead").append($("focusMode"), more.details);
+    // The chapter heading follows the same text column as the manuscript.
+    const heading = document.createElement("div");
+    heading.id = "chapterHeading";
+    const number = document.createElement("span");
+    number.id = "chapterNumber";
+    heading.append(number, $("docMeta"), $("docTitle"));
+    $("editorCol").prepend(heading);
+    const panel = document.createElement("button");
+    panel.id = "toggleSide";
+    panel.setAttribute("aria-controls", "side");
+    function setPanel(visible) {
+      $("studio").classList.toggle("side-closed", !visible);
+      panel.setAttribute("aria-expanded", String(visible));
+    }
+    panel.onclick = () => setPanel($("studio").classList.contains("side-closed"));
+    setPanel(true);
+    $("editorHead").prepend(panel, $("docTabs"));
+    const type = menu("typeMenu", $("editorHead"), "appearance");
+    $("editorHead").insertBefore(type.details, $("focusMode"));
+    const defaults = { font: "Georgia", size: "20", width: "normal" };
+    const choices = {
+      font: ["Georgia", "Cambria", "Segoe UI", "Consolas"],
+      size: ["16", "18", "20", "22", "24", "26", "28"],
+      width: ["narrow", "normal", "wide"],
+    };
+    let prefs = {};
+    try { prefs = JSON.parse(localStorage.getItem("skri.typography")) || {}; } catch {}
+    const controls = {};
+    function applyType() {
+      const css = $("editorPane").style;
+      css.setProperty("--author-font", '"' + controls.font.value + '"');
+      css.setProperty("--author-size", controls.size.value + "px");
+      css.setProperty("--measure", { narrow: "560px", normal: "680px", wide: "840px" }[controls.width.value]);
+      const settings = Object.fromEntries(Object.entries(controls).map(([k, el]) => [k, el.value]));
+      try { localStorage.setItem("skri.typography", JSON.stringify(settings)); } catch {}
+    }
+    for (const [key, options] of Object.entries(choices)) {
+      const field = document.createElement("label");
+      const control = document.createElement("select");
+      controls[key] = control;
+      for (const value of options) control.add(new Option(value, value));
+      control.value = options.includes(prefs[key]) ? prefs[key] : defaults[key];
+      control.onchange = applyType;
+      field.append(document.createElement("span"), control);
+      type.content.append(field);
+    }
+    const reset = document.createElement("button");
+    reset.onclick = () => {
+      for (const [key, value] of Object.entries(defaults)) controls[key].value = value;
+      applyType();
+    };
+    type.content.append(reset);
+    applyType();
     function titleAction() {
+      heading.hidden = !currentDoc;
+      const docs = [...$("docList").querySelectorAll(".doc")];
+      const position = docs.findIndex((el) => el.dataset.path === currentDoc?.path);
+      number.textContent = position < 0 ? "" : tr("chapter") + " " + String(position + 1).padStart(2, "0");
       $("docTitle").disabled = !currentDoc;
       $("docTitle").title = tr("rename");
       $("docTitle").setAttribute(
@@ -245,10 +339,12 @@
       if (document.body.classList.contains("focus-mode"))
         $("focusMode").click();
       document.querySelector('.stab[data-stab="chapters"]').click();
+      setPanel(true);
       window.chaptersApi?.renameCurrent?.();
     };
     window.addEventListener("writer-document-changed", titleAction);
     const titleObserver = new MutationObserver(titleAction);
+    titleObserver.observe($("docList"), { childList: true });
     titleObserver.observe($("docTitle"), {
       childList: true,
       characterData: true,
@@ -273,6 +369,10 @@
       nav.querySelector(`[data-tab="${key}"]`),
     );
     navButtons.forEach((button) => nav.append(button));
+    document.querySelector(".brand").after(nav);
+    const book = document.createElement("div");
+    book.id = "currentBook";
+    book.append(icon("books"), $("bookName"));
     const switcher = document.createElement("div");
     switcher.className = "design-materials";
     const sideLabel = document.createElement("label");
@@ -280,7 +380,7 @@
     const select = document.createElement("select");
     select.id = "designSideSelect";
     switcher.append(sideLabel, select);
-    $("side").prepend(switcher);
+    $("side").prepend(book, switcher);
     select.onchange = () =>
       document.querySelector(`.stab[data-stab="${select.value}"]`)?.click();
     const sideButtons = [...document.querySelectorAll(".side-tabs .stab")];
@@ -303,7 +403,23 @@
     bookHint.className = "design-book-hint";
     document.querySelector(".new-book-form h3").after(bookHint);
 
+    const lookup = document.createElement("details");
+    lookup.id = "bookLookup";
+    lookup.className = "tools";
+    lookup.append(document.createElement("summary"));
+    $("searchForm").before(lookup);
+    lookup.append($("searchForm"), $("searchResults"));
+    lookup.ontoggle = () => { if (lookup.open) $("searchQuery").focus(); };
     function translate() {
+      label(panel, "sidebar", "panel");
+      label(type.summary, "appearance");
+      type.summary.firstElementChild.textContent = "Aa";
+      for (const [key, control] of Object.entries(controls))
+        control.parentElement.firstElementChild.textContent = tr(key);
+      for (const option of controls.width.options) option.textContent = tr(option.value);
+      reset.textContent = tr("reset");
+      lookup.firstElementChild.textContent = tr("findBook");
+      $("searchQuery").setAttribute("aria-label", tr("findBook"));
       themeLabel();
       titleAction();
       openExports.textContent = tr("openExports");
@@ -350,7 +466,10 @@
         if (details.open && !details.contains(event.target))
           details.open = false;
       const tab = event.target.closest(".stab");
-      if (tab) select.value = tab.dataset.stab;
+      if (tab) {
+        select.value = tab.dataset.stab;
+        setPanel(true);
+      }
       const authorView = event.target.closest("[data-author-view]");
       if (authorView)
         document

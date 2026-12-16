@@ -169,3 +169,17 @@ test("creating a book focuses its first chapter after it opens", async () => {
   assert.equal(h.$("bookTitle").value, "");
   assert.deepEqual(h.opened, ["001.txt"]);
 });
+
+test("typing the next title during list refresh keeps focus in the field", async () => {
+  const h = harness();
+  let finish;
+  h.ctx.loadDocs = () => new Promise(resolve => { finish = resolve; });
+  const pending = h.ctx.createChapter();
+  await tick();
+  h.$("newDocTitle").value = "Друга частина";
+  finish();
+  await pending;
+  assert.equal(h.$("newDocTitle").value, "Друга частина");
+  assert.deepEqual(h.opened, []);
+  assert.equal(h.$("editor").focuses, 0);
+});

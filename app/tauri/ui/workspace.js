@@ -34,7 +34,7 @@
       ['find', 'Ctrl+F', openFind, !!currentDoc],
       ['replace', '', () => { openFind(); replaceInput.focus(); }, !!currentDoc],
       ['split', '', () => toggleSplit(), !!root],
-      ['book_search', 'Ctrl+Shift+F', () => {showChapters(); $('searchQuery').focus();}, !!root],
+      ['book_search', 'Ctrl+Shift+F', () => {showChapters(); $('bookLookup')?.setAttribute('open', ''); $('searchQuery').focus();}, !!root],
       ['new_chapter', '', () => {showChapters(); $('newDocTitle').focus();}, !!root],
       ['save', 'Ctrl+S', () => saveDoc(), !!currentDoc],
       ['ws_save', '', () => saveWorkspaceNow(), !!root],
@@ -146,11 +146,17 @@
     const match = matches[index];
     let replacement;
     if (useRegex) {
-      // одиничний шаблон без g — $1-групи всередині самого збігу
-      const single = new RegExp(pattern.source, pattern.flags.replace('g', ''));
-      replacement = match.text.replace(single, replaceInput.value);
-    } else replacement = replaceInput.value;
-    editor.value = editor.value.slice(0, match.start) + replacement + editor.value.slice(match.end);
+      // Sticky mode anchors the selected match while retaining lookarounds,
+      // captures and replacement tokens relative to the entire manuscript.
+      const single = new RegExp(pattern.source, pattern.flags.replace('g', 'y'));
+      single.lastIndex = match.start;
+      const body = editor.value;
+      editor.value = body.replace(single, replaceInput.value);
+      replacement = editor.value.slice(match.start, editor.value.length - (body.length - match.end));
+    } else {
+      replacement = replaceInput.value;
+      editor.value = editor.value.slice(0, match.start) + replacement + editor.value.slice(match.end);
+    }
     editor.setSelectionRange(match.start + replacement.length, match.start + replacement.length);
     fireEditorInput();
     refreshFind(true);
@@ -207,6 +213,10 @@
   }
   async function openSplitChapter(path, quiet) {
     if (!path) return;
+    if (splitDirty && splitPath !== path && !(await saveSplit())) {
+      splitSelect.value = splitPath || '';
+      return;
+    }
     const request = ++splitRequest, gen = projGen, revision = splitRevision;
     const result = await cmdq('read_doc', { rel: path });
     if (request !== splitRequest || gen !== projGen || !splitOpen) return;
@@ -269,6 +279,7 @@
     const open = force === undefined ? !splitOpen : !!force;
     if (open === splitOpen) { if (open && preferPath && preferPath !== splitPath) await openSplitChapter(preferPath, true); return; }
     if (open && !root) { showSetup(false); return; }
+    if (!open && splitRoot === root && (splitSaving || (splitDirty && !(await saveSplit())))) return;
     splitOpen = open;
     splitCol.classList.toggle('hidden', !open);
     $('btnSplit').setAttribute('aria-pressed', String(open));
@@ -423,7 +434,7 @@
     else if (mod && !event.altKey && key === 'p') {event.preventDefault(); openPalette('commands');}
     else if (mod && !event.altKey && key === 'f') {
       event.preventDefault();
-      if (event.shiftKey) {setFocusMode(false); showChapters(); $('searchQuery').focus();} else openFind();
+      if (event.shiftKey) {setFocusMode(false); showChapters(); $('bookLookup')?.setAttribute('open', ''); $('searchQuery').focus();} else openFind();
     }
     else if (mod && event.shiftKey && event.key === 'F11') {event.preventDefault(); setFocusMode(!document.body.classList.contains('focus-mode'));}
     else if (event.key === 'Escape' && !finder.classList.contains('hidden')) {event.preventDefault(); closeFind();}

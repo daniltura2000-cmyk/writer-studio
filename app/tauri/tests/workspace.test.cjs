@@ -363,3 +363,35 @@ test('a failed split copy keeps the recovered text and conflict actions availabl
   await h.$('btnSplit').click();await h.$('splitSaveCopy').click();
   assert.equal(h.$('splitEditor').value,'Recovered');assert.equal(h.$('splitSaveCopy').classList.contains('hidden'),false);
 });
+
+test('single regex replacement keeps surrounding context and changes only the selected match', () => {
+  const h = harness();
+  h.context.editor.value = 'Акт 12. Акт 34.';
+  h.$('openChapterFind').click();
+  h.$('chapterFindRegex').checked = true;
+  h.$('chapterFindQuery').value = '(?<=Акт )(\\d+)(?=\\.)';
+  h.$('chapterFindQuery').handlers.get('input')();
+  h.$('chapterFindNext').click();
+  h.$('chapterFindReplace').value = '№$1';
+  h.$('chapterFindReplaceOne').click();
+  assert.equal(h.context.editor.value, 'Акт 12. Акт №34.');
+});
+
+test('failed split write keeps the current pane and its unsaved text when switching or closing', async () => {
+  const h = harness();
+  h.context.cmdq = async (name, args) => {
+    if (name === 'list_docs') return {ok:[{path:'002.txt'},{path:'003.txt'}]};
+    if (name === 'read_doc') return {ok:{path:args.rel,body:'Original'}};
+    if (name === 'save_doc_checked') return {err:'Disk full'};
+  };
+  await h.$('btnSplit').click();
+  h.$('splitEditor').value = 'Редакція без копії';
+  h.$('splitEditor').dispatchEvent({type:'input'});
+  h.$('splitChapter').value = '003.txt';
+  h.$('splitChapter').dispatchEvent({type:'change'});
+  await tick();
+  assert.equal(h.$('splitChapter').value, '002.txt');
+  await h.$('splitClose').click();
+  assert.equal(h.$('splitCol').classList.contains('hidden'), false);
+  assert.equal(h.$('splitEditor').value, 'Редакція без копії');
+});

@@ -445,3 +445,41 @@ test("late card actions and form saves cannot target a different book while it l
   assert.equal(mutations.length, 0);
   assert.equal(h.$("sceneBoard").children.length, 0);
 });
+
+test("draft survives a double opening of the scene board after restart", async () => {
+  const h = harness();
+  h.storage.set("skri.scene-form:book", JSON.stringify({
+    scene: scene(0, "Повернення", {summary:"Лист із майбутнього",chapter:"001.txt",stage:"draft"}),
+    expected: null,
+  }));
+  h.$("authorNav").click();
+  h.$("authorNav").click();
+  await tick();
+  assert.equal(h.$("sceneTitle").value, "Повернення");
+  assert.equal(h.$("sceneSummary").value, "Лист із майбутнього");
+  assert.equal(h.$("sceneChapter").value, "001.txt");
+});
+
+test("changing books clears the previous template name and proposed chapter title", async () => {
+  const h = harness();
+  await open(h);
+  h.$("templateName").value = "Приватна лінія";
+  h.$("templateChapterTitle").value = "Зустріч";
+  h.$("templateName").handlers.input();
+  h.context.root = "second";
+  h.context.projGen++;
+  await open(h);
+  assert.equal(h.$("templateName").value, "");
+  assert.equal(h.$("templateChapterTitle").value, "");
+});
+
+test("template titles containing dollar tokens are literal and rapid clicks create once", async () => {
+  const h = harness();
+  await open(h);
+  h.$("templateChapterTitle").value = "Акт $&";
+  h.$("templateBody").value = "# {{title}}";
+  await Promise.all([h.$("createFromTemplate").click(), h.$("createFromTemplate").click()]);
+  const writes = h.calls.filter(([name]) => name === "author_create_from_template");
+  assert.equal(writes.length, 1);
+  assert.equal(writes[0][1].body, "# Акт $&");
+});

@@ -3,7 +3,7 @@
    клікабельні [[посилання]] у тексті.
    Завантажується ПІСЛЯ app.js і спирається на його глобаліни: $, cmd, cmdq, t,
    openDoc, loadDocs, updateCounts, rememberDraft, currentDoc, dirty, editor,
-   root, skipDraftPrompt (окремий модуль, як workspace.js). */
+   root, projGen (окремий модуль, як workspace.js). */
 (() => {
   const bar = $("docTabs");
   const histBtn = $("btnHistory");
@@ -21,9 +21,14 @@
   let docOrder = [];        // свіжий порядок глав із list_docs
 
   /* --- кеш назв і порядку: кожен list_docs/read_doc оновлює map --- */
+  let orderRequest = 0;
   const plainCmdq = cmdq;
   cmdq = async (name, args) => {
+    const project = root, generation = projGen;
+    const request = name === "list_docs" ? ++orderRequest : null;
     const r = await plainCmdq(name, args);
+    if (project !== root || generation !== projGen || (args?.root && args.root !== root)) return r;
+    if (request !== null && request !== orderRequest) return r;
     if (name === "list_docs" && r.err == null && Array.isArray(r.ok)) {
       docOrder = r.ok.map((d) => d.path);
       for (const d of r.ok) if (d && d.title != null) titles.set(d.path, d.title);
@@ -83,24 +88,22 @@
 
   async function switchTab(path) {
     if (currentDoc && currentDoc.path === path) { renderTabs(); return; }
-    // чернетка поточної глави запам'ятовується за її шляхом — нічого не губиться
-    if (dirty) { rememberDraft(); dirty = false; }
-    skipDraftPrompt = true; // openDoc відновлює чернетку мовчки, без питання
-    try { await openDoc(path); }
-    finally { skipDraftPrompt = false; }
+    if (dirty && !(await saveDoc())) return;
+    await openDoc(path, true);
     renderTabs();
   }
 
   async function closeTab(path) {
+    if (dirty && currentDoc?.path === path && !(await saveDoc())) return;
     const i = openTabs.indexOf(path);
     if (i < 0) return;
-    if (dirty && currentDoc && currentDoc.path === path) { rememberDraft(); dirty = false; }
     openTabs.splice(i, 1);
     if (!currentDoc || currentDoc.path !== path) { renderTabs(); return; }
     const next = openTabs[i] || openTabs[i - 1];
     if (next) await switchTab(next);
     else {
       // останню вкладку закрито — редактор повертається до порожнього стану
+      docRequest++;
       currentDoc = null;
       editor.value = "";
       $("docTitle").textContent = "";

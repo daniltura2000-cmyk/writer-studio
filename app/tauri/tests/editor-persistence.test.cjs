@@ -238,3 +238,67 @@ test('openProject offers the saved workspace and reports "restored" when applied
   declined.waiting.get('other')({ok:{title:'Other'}});
   assert.equal(await pending2,true);
 });
+
+test('a chapter click cannot cross books while leaving a draft', async () => {
+  const h = restoreHarness(null, 'other book');
+  let resume, reads = 0;
+  h.context.leaveDraft = () => new Promise(resolve => { resume = resolve; });
+  h.context.cmd = async () => { reads++; return {path:'001.txt',body:'wrong',title:'Wrong'}; };
+  const pending = h.read("openDoc('001.txt')");
+  h.read("root='other'; projGen++; editor.value='another book'");
+  resume(true);
+  await pending;
+  assert.equal(reads, 0);
+  assert.equal(h.element('editor').value, 'another book');
+});
+
+test('storage quota does not leave the old text paired with a new chapter', async () => {
+  const h = restoreHarness(null, 'right text');
+  h.context.localStorage.setItem = () => { throw new Error('QuotaExceededError'); };
+  h.element('editor').value = 'old text';
+  await h.read("openDoc('001.txt')");
+  assert.equal(h.read('currentDoc.path'), '001.txt');
+  assert.equal(h.element('editor').value, 'right text');
+});
+
+test('two chapter clicks in one tick open the last request', async () => {
+  const h = restoreHarness(null, 'text');
+  h.context.cmd = async (_, { rel }) => ({path: rel, title: rel, body: rel, meta: []});
+  await Promise.all([h.read("openDoc('a.txt')"), h.read("openDoc('b.txt')")]);
+  assert.equal(h.element('editor').value, 'b.txt');
+});
+
+test('switching books during the list refresh cancels the old open action', async () => {
+  let finish;
+  const h = projectHarness({loadDocs: () => new Promise(resolve => { finish = resolve; })});
+  const pending = h.read("openProject('other')");
+  await new Promise(setImmediate);
+  h.waiting.get('other')({ok: {title: 'Other'}});
+  await new Promise(setImmediate);
+  h.read("root='next'; projGen++");
+  finish();
+  assert.equal(await pending, 'cancelled');
+});
+
+test('text export waits for both editors and refuses stale or unsaved content', async () => {
+  for (const scenario of ['ok','conflict','changed','new input']) {
+    const calls = [], controls = {};
+    const ctx = vm.createContext({
+      root: 'book', projGen: 1, dirty: true,
+      $: id => controls[id] ||= {}, t: key => key, alert() {},
+      saveDoc: async () => { calls.push('main'); ctx.dirty = false; return true; },
+      window: {workspaceApi: {beforePathChange: async () => {
+        calls.push('split');
+        if (scenario === 'changed') ctx.projGen++;
+        if (scenario === 'new input') ctx.dirty = true;
+        return scenario !== 'conflict';
+      }}},
+      cmd: async (_, {root, format}) => calls.push(root + '/' + format),
+    });
+    const start = source.indexOf('for (const [id, format] of [["exportTxt"');
+    vm.runInContext(source.slice(start, source.indexOf('window.addEventListener', start)), ctx);
+    await controls.exportEpub.onclick();
+    assert.deepEqual(calls, scenario === 'ok' ? ['main','split','book/epub'] : ['main','split']);
+    assert.equal(controls.exportEpub.disabled, false);
+  }
+});

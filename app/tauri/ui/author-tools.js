@@ -681,6 +681,10 @@
       expected = null;
       fillScene();
       $("templateBody").value = "";
+      $("templateName").value = "";
+      $("templateChapterTitle").value = "";
+      templateSelection = "-1";
+      $("authorBook").textContent = "";
       $("authorNotice").textContent = "";
     }
     const results = await Promise.all(
@@ -694,6 +698,7 @@
       return;
     }
     [scenes, docs, templates] = results.slice(0, 3).map((r) => r.ok);
+    const restoreDrafts = !ready;
     ready = true;
     const selected = $("sceneChapter").value;
     options(
@@ -701,7 +706,7 @@
       [["", tr("unlinked")], ...docs.map((d) => [d.path, d.title])],
       selected,
     );
-    if (changed) {
+    if (restoreDrafts) {
       let draft = sceneDrafts.get(book);
       try {
         draft = draft || JSON.parse(localStorage.getItem(draftKey()) || "null");
@@ -938,6 +943,7 @@
     else {
       notice("template_saved");
       await refresh();
+      if (project !== root || generation !== projGen || !valid()) return;
       $("templateChoice").value = String(r.ok);
       templateSelection = String(r.ok);
     }
@@ -947,12 +953,12 @@
     const project = book,
       generation = gen,
       title = $("templateChapterTitle").value.trim() || tr("new_chapter"),
-      body = $("templateBody").value.replaceAll("{{title}}", title);
-    if (!(await leaveDraft()) || project !== root || generation !== projGen)
-      return;
+      body = $("templateBody").value.replaceAll("{{title}}", () => title);
     const button = $("createFromTemplate");
+    if (button.disabled) return;
     button.disabled = true;
     try {
+      if (!(await leaveDraft()) || project !== root || generation !== projGen) return;
       const r = await cmdq("author_create_from_template", {
         root: project,
         title,
@@ -964,8 +970,11 @@
         return;
       }
       await loadDocs();
-      if (await openDoc(r.ok))
+      if (project !== root || generation !== projGen || dirty) return;
+      if (await openDoc(r.ok)) {
         document.querySelector('nav [data-tab="studio"]').click();
+        editor.focus();
+      }
     } finally {
       button.disabled = false;
     }
@@ -983,6 +992,7 @@
       return;
     }
     if (project !== root || generation !== projGen) return;
+    if (dirty) { alert(tr("save_first")); return; }
     const r = await cmdq("open_print_preview", { root: project, language: lang });
     if (r.err != null) alert(tr("error") + "\n" + r.err);
   };

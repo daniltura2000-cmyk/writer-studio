@@ -980,6 +980,7 @@ function resetProjectState() {
   $("btnSaveCopy").classList.add("hidden");
   $("editorEmpty").classList.remove("hidden");
   $("docList").innerHTML = "";
+  $("newDocTitle").value = "";
   $("searchResults").innerHTML = "";
   $("searchQuery").value = "";
   $("exportResult").textContent = "";
@@ -1022,6 +1023,8 @@ async function openProject(path, quiet = false) {
   // НЕ відкривають останню главу повторно).
   if (!quiet && !(await leaveDraft())) return "cancelled";
   const request = ++projectRequest, gen = projGen, chapterRequest = docRequest, revision = editorRevision;
+  if (typeof window !== "undefined" && window.workspaceApi?.beforePathChange &&
+      !(await window.workspaceApi.beforePathChange())) return "cancelled";
   const info = await cmdq("project_info", { root: path });
   // Keep text typed while the filesystem was busy, and honor the latest
   // navigation instead of whichever project lookup happens to finish first.
@@ -1029,7 +1032,7 @@ async function openProject(path, quiet = false) {
   if (info.err != null) return false;
   root = path;
   projGen++; // QA-10: stale-результати перевірок попереднього проєкту ігноруються
-  localStorage.setItem("skri.root", root);
+  try { localStorage.setItem("skri.root", root); } catch { /* Navigation history is optional. */ }
   // спершу скидаємо стан СТАРОГО проєкту — до будь-яких запитів
   resetProjectState();
   $("projRoot").value = root;
@@ -1044,6 +1047,7 @@ async function openProject(path, quiet = false) {
   setProjState(true, s?.preset ?? "");
   $("setup").classList.add("hidden");
   await loadDocs();
+  if (request !== projectRequest || projGen !== gen + 1 || chapterRequest !== docRequest || dirty) return "cancelled";
   // пропозиція відновити збережене робоче місце (workspace.js) — не примусово
   if (typeof window !== "undefined" && window.workspaceApi && await window.workspaceApi.offerRestore()) return "restored";
   return true;
@@ -1054,13 +1058,19 @@ $("setupClose").onclick = () => { if (root && lastProjOk) $("setup").classList.a
 async function refreshLibrary() {
   const response = await cmdq("list_books");
   const books = response.ok || [];
-  $("bookList").innerHTML = books.map((book, i) => `<button class="book-tile" data-book="${i}"><span class="book-cover">▤</span><span class="book-tile-title">${esc(book.title)}</span><span class="pane-sub">${esc(t(PRESET_LABELS[book.preset] || "novel_label"))}</span></button>`).join("") || `<p class="library-empty">${esc(t("library_empty"))}</p>`;
+  $("bookList").innerHTML = books.map((book, i) => `<button class="book-tile" data-book="${i}"><span class="book-cover" aria-hidden="true">${esc(Array.from(book.title.trim())[0] || "W")}</span><span class="book-tile-title">${esc(book.title)}</span><span class="pane-sub">${esc(t(PRESET_LABELS[book.preset] || "novel_label"))}</span></button>`).join("") || `<p class="library-empty">${esc(t("library_empty"))}</p>`;
   $("bookList").querySelectorAll("button").forEach(button => button.onclick = async () => {
     const book = books[+button.dataset.book];
-    if (await openProject(book.root) === true) {
-      $("bookName").textContent = book.title;
-      const docs = await cmd("list_docs");
-      if (docs.length) await openDoc(docs.find(d => d.path === localStorage.getItem("skri.lastdoc:" + root))?.path || docs[0].path);
+    const result = await openProject(book.root);
+    if (!sameRoot(root, book.root) || (result !== true && result !== "restored")) return;
+    document.querySelector('nav [data-tab="studio"]').click();
+    if (result === "restored") return;
+    const generation = projGen, navigation = docRequest;
+    const docs = await cmd("list_docs", {root:book.root});
+    if (generation !== projGen || navigation !== docRequest || dirty) return;
+    if (docs.length) {
+      const last = localStorage.getItem("skri.lastdoc:" + root);
+      if (await openDoc(docs.find(d => d.path === last)?.path || docs[0].path)) editor.focus();
     }
   });
 }
@@ -1147,13 +1157,13 @@ document.querySelectorAll(".stab").forEach((tb) => {
    ============================================================ */
 let currentDoc = null;
 let dirty = false;
-let skipDraftPrompt = false; // chapters.js ставить true під час перемикання вкладок
+let listRequest = 0;
 
 async function loadDocs() {
   if (!root) return;
-  const gen = projGen;
-  const docs = await cmdq("list_docs");
-  if (docs.err != null || gen !== projGen) return;
+  const gen = projGen, request = ++listRequest;
+  const docs = await cmdq("list_docs", { root });
+  if (docs.err != null || gen !== projGen || request !== listRequest) return;
   $("docList").innerHTML =
     docs.ok
       .map(
@@ -1199,9 +1209,9 @@ async function createChapter() {
     const untouched = field.value === requested;
     if (untouched) field.value = "";
     await loadDocs();
-    if (active() && navigation === docRequest && revision === editorRevision && !dirty && untouched) {
+    if (active() && navigation === docRequest && revision === editorRevision && !dirty && untouched && !field.value) {
       const opened = await openDoc(result.ok);
-      if (opened && active() && currentDoc?.path === result.ok) editor.focus();
+      if (opened && active() && currentDoc?.path === result.ok && !field.value) editor.focus();
     }
     return true;
   } finally {
@@ -1218,13 +1228,15 @@ function renderDocMeta(d) {
   $("docMeta").textContent = fields.pub_status ? t("st_" + fields.pub_status) + (fields.pub_date ? " · " + fields.pub_date : "") : "";
 }
 
-async function openDoc(path) {
-  if (!(await leaveDraft())) return null;
-  const gen = projGen, request = ++docRequest, revision = editorRevision;
-  const d = await cmd("read_doc", { rel: path });
+async function openDoc(path, restoreTab = false) {
+  const gen = projGen, project = root, intent = Symbol();
+  openDoc.latest = intent;
+  if (!(await leaveDraft()) || project !== root || gen !== projGen || openDoc.latest !== intent) return null;
+  const request = ++docRequest, revision = editorRevision;
+  const d = await cmd("read_doc", { root: project, rel: path });
   if (gen !== projGen || request !== docRequest || revision !== editorRevision || dirty) return null;
   currentDoc = d;
-  localStorage.setItem("skri.lastdoc:" + root, path);
+  try { localStorage.setItem("skri.lastdoc:" + root, path); } catch { /* Navigation history is optional. */ }
   dirty = false;
   recoveryConflict = false;
   $("btnSaveCopy").classList.add("hidden");
@@ -1232,7 +1244,7 @@ async function openDoc(path) {
   try {
     const draft = JSON.parse(localStorage.getItem(draftKey()) || "null");
     if (draft && typeof draft.body === "string" && draft.body !== editor.value) {
-      if (skipDraftPrompt || confirm(t("draft_restore"))) {
+      if (restoreTab || confirm(t("draft_restore"))) {
         editor.value = draft.body;
         dirty = true;
         recoveryConflict = draftConflictsWithDisk(draft, d.body);
@@ -1294,7 +1306,13 @@ let closing = false;
 window.__TAURI__?.event?.listen("editor-close-requested", async () => {
   if (closing) return;
   closing = true;
-  try { if (await leaveDraft()) { if (window.workspaceApi) window.workspaceApi.saveNow(true); await cmd("close_window"); } }
+  try {
+    if (!(await leaveDraft())) return;
+    if (window.workspaceApi?.beforePathChange && !(await window.workspaceApi.beforePathChange())) return;
+    if (dirty) return;
+    window.workspaceApi?.saveNow(true);
+    await cmd("close_window");
+  }
   finally { closing = false; }
 });
 
@@ -1951,6 +1969,7 @@ $("btnCheck").onclick = async () => {
     if (gen !== projGen) return; // проєкт змінили — stale результат не малюємо
     fillAlerts(alerts, sum);
     await loadBible(); // картки оновилися після конвеєра
+    document.querySelector('nav [data-tab="studio"]').click();
     document.querySelector('.stab[data-stab="alerts"]').click();
   } finally {
     $("btnCheck").disabled = false;
@@ -2301,11 +2320,18 @@ $("searchForm").onsubmit = async (event) => {
 };
 for (const [id, format] of [["exportTxt", "txt"], ["exportMd", "md"], ["exportEpub", "epub"]]) {
   $(id).onclick = async () => {
-    if (!root || !(await leaveDraft())) return;
-    const gen = projGen;
+    if (!root || $(id).disabled) return;
+    const gen = projGen, project = root;
     $(id).disabled = true;
     try {
-      const path = await cmd("export_manuscript", { format });
+      if (dirty && !(await saveDoc())) return;
+      if (gen !== projGen || project !== root) return;
+      if (window.workspaceApi?.beforePathChange && !(await window.workspaceApi.beforePathChange())) {
+        alert(t("save_mismatch"));
+        return;
+      }
+      if (gen !== projGen || project !== root || dirty) return;
+      const path = await cmd("export_manuscript", { root: project, format });
       if (gen === projGen) $("exportResult").textContent = t("export_done", { path });
     } finally { $(id).disabled = false; }
   };
@@ -2335,7 +2361,7 @@ $("btnSaveCopy").onclick = async () => {
     currentDoc = copy;
     recoveryConflict = false;
     dirty = editor.value !== body;
-    localStorage.setItem("skri.lastdoc:" + root, copy.path);
+    try { localStorage.setItem("skri.lastdoc:" + root, copy.path); } catch { /* Navigation history is optional. */ }
     $("docTitle").textContent = copy.title;
     renderDocMeta(copy);
     $("saveState").className = "note";

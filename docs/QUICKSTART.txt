@@ -1,9 +1,9 @@
-Writer Studio 0.7 — Windows
+Writer Studio 0.10 — Windows
 
 PORTABLE VERSION
 Extract the whole folder and run WriterStudio.exe.
 Name your book and choose Create and start writing.
-Your first chapter is created immediately. Add more with + Chapter.
+Your first chapter is created immediately. Add more with Enter or + in the sidebar.
 Text saves automatically after a short pause. Ctrl+S also saves.
 
 YOUR BOOKS
@@ -34,7 +34,7 @@ Windows 10/11 x64 and Microsoft Edge WebView2 are required.
 Rust and Node are not required to use the program.
 
 AUTHOR WORKSHOP
-Open Author workshop for scene cards, daily activity and reusable templates.
+Open Plan for scene cards, daily activity and reusable templates.
 Daily progress is the net word-count change between saved versions.
 Templates create new chapters and do not overwrite existing text.
 Print PDF opens an A5/A4 preview; save the PDF into the book exports folder.
@@ -48,10 +48,14 @@ Chapter lengths compares saved word counts. Save and refresh to see new text cou
 Writing sprint in the editor offers 5/15/25/45 minutes, pause, resume and reset.
 The countdown includes PC sleep; changing books or closing the app resets it.
 
-NEW WORKSPACE (0.9)
-Use the left rail to switch between writing and planning.
+WRITING WORKSPACE (0.10)
+Use Write and Plan at the top. The panel button hides and shows the sidebar.
 Choose chapters, characters, issues or publishing from Book materials.
 Enter a chapter title and press Enter or +. Leave it blank for a numbered chapter.
-Export and Settings are in the top right. More beside the chapter title contains
+Export and Settings are in the top right. More in the editor toolbar contains
 find/replace, outline, split, history and writing tools. Sprint opens on demand.
 Escape closes an open menu first. Both light and dark themes use the same layout.
+Click the chapter heading to rename it. Aa changes your editor font, size and line width.
+These display settings stay on this computer. They do not change your book files.
+If a write fails, keep the editor open and resolve the error or save a copy.
+After exporting, choose Open folder to locate the finished file.
