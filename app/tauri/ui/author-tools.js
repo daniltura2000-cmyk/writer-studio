@@ -358,8 +358,13 @@
   }
   function rememberTemplate() {
     templateDirty = true;
+    persistTemplate();
+  }
+  function persistTemplate() {
     if (book) {
       const draft = {
+        selection: templateSelection,
+        dirty: templateDirty,
         body: $("templateBody").value,
         title: $("templateChapterTitle").value,
         name: $("templateName").value,
@@ -609,15 +614,14 @@
     ];
   }
   function renderTemplates() {
-    const choice = $("templateChoice"),
-      selected = choice.value;
+    const choice = $("templateChoice");
     templates = [...builtins(), ...templates.filter((t) => t.id > 0)];
-    options(
-      choice,
-      templates.map((t) => [String(t.id), t.title]),
-      templates.some((t) => String(t.id) === selected) ? selected : "-1",
-    );
-    templateSelection = choice.value;
+    const items = templates.map((t) => [String(t.id), t.title]);
+    if (!items.some(([id]) => id === templateSelection)) {
+      templateSelection = templateDirty ? "" : "-1";
+      if (templateDirty) items.unshift(["", tr("draft")]);
+    }
+    options(choice, items, templateSelection);
     if (!templateDirty)
       $("templateBody").value =
         templates.find((t) => String(t.id) === choice.value)?.body || "";
@@ -738,7 +742,12 @@
         $("templateBody").value = td.body;
         $("templateChapterTitle").value = td.title;
         $("templateName").value = td.name;
-        templateDirty = true;
+        const available = [...builtins(), ...templates];
+        templateSelection = typeof td.selection === "string"
+          ? td.selection
+          : String(available.find((t) => t.body === td.body)?.id ?? "");
+        templateDirty = td.dirty !== false ||
+          !available.some((t) => String(t.id) === templateSelection);
       }
     }
     $("authorBook").textContent =
@@ -916,36 +925,40 @@
     }
     templateSelection = $("templateChoice").value;
     templateDirty = false;
-    $("templateBody").value =
-      templates.find((t) => String(t.id) === $("templateChoice").value)?.body ||
-      "";
+    renderTemplates();
+    persistTemplate();
   };
   for (const id of ["templateBody", "templateChapterTitle", "templateName"])
     $(id).addEventListener("input", rememberTemplate);
   $("templateFromCurrent").onclick = () => {
     if (currentDoc) {
+      templateSelection = "";
       $("templateBody").value = editor.value;
       $("templateName").value = currentDoc.title;
       rememberTemplate();
+      renderTemplates();
     }
   };
   $("saveAuthorTemplate").onclick = async () => {
     if (!valid() || !$("templateName").value.trim()) return;
     const project = book,
       generation = gen;
-    const r = await cmdq("author_save_template", {
-      root: project,
-      title: $("templateName").value,
-      body: $("templateBody").value,
-    });
+    const title = $("templateName").value,
+      body = $("templateBody").value,
+      selection = templateSelection;
+    const r = await cmdq("author_save_template", { root: project, title, body });
     if (project !== root || generation !== projGen) return;
     if (r.err != null) notice("error");
     else {
       notice("template_saved");
       await refresh();
       if (project !== root || generation !== projGen || !valid()) return;
-      $("templateChoice").value = String(r.ok);
+      if (selection !== templateSelection || title !== $("templateName").value ||
+          body !== $("templateBody").value || !templates.some((t) => t.id === r.ok)) return;
       templateSelection = String(r.ok);
+      templateDirty = false;
+      renderTemplates();
+      persistTemplate();
     }
   };
   $("createFromTemplate").onclick = async () => {

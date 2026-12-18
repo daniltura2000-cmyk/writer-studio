@@ -497,3 +497,80 @@ test("article starts in the first blank section instead of after the conclusion"
   assert.deepEqual(caret, [start,start]);
   assert.equal(h.context.editor.value, article);
 });
+
+test("an edited article keeps its template and text after restart", async () => {
+  const h = harness();
+  await open(h);
+  h.$("templateChoice").value = "-2";
+  h.$("templateChoice").onchange();
+  h.$("templateBody").value += "Теза";
+  h.$("templateBody").handlers.input();
+  const restarted = harness();
+  const key = "skri.template-form:book";
+  restarted.storage.set(key, h.storage.get(key));
+  await open(restarted);
+  assert.equal(restarted.$("templateChoice").value, "-2");
+  assert.equal(restarted.$("templateBody").value, h.$("templateBody").value);
+});
+
+test("old drafts match by body and missing templates have an honest draft label", async () => {
+  const h = harness();
+  await open(h);
+  h.$("templateChoice").value = "-2";
+  h.$("templateChoice").onchange();
+  for (const [body, expected] of [[h.$("templateBody").value, "-2"], ["Мій текст", ""]]) {
+    const r = harness();
+    r.storage.set("skri.template-form:book", JSON.stringify({body, name: "", title: ""}));
+    await open(r);
+    assert.equal(r.$("templateChoice").value, expected);
+    assert.equal(r.$("templateBody").value, body);
+    if (!expected) assert.equal(r.$("templateChoice").children[0].textContent, "Чернетка");
+  }
+});
+
+test("confirmed template switch replaces the previously edited draft on restart", async () => {
+  const h = harness();
+  await open(h);
+  h.$("templateBody").value = "Old";
+  h.$("templateBody").handlers.input();
+  h.$("templateChoice").value = "-3";
+  h.$("templateChoice").onchange();
+  const r = harness();
+  const key = "skri.template-form:book";
+  r.storage.set(key, h.storage.get(key));
+  await open(r);
+  assert.equal(r.$("templateChoice").value, "-3");
+  assert.equal(r.$("templateBody").value, h.$("templateBody").value);
+});
+
+test("saving a custom template restores its selection by id", async () => {
+  const h = harness();
+  await open(h);
+  h.context.editor.value = "Draft";
+  h.$("templateFromCurrent").click();
+  assert.equal(h.$("templateChoice").value, "");
+  h.initial.author_save_template = 17;
+  h.initial.author_templates = [{id: 17, title: "One", body: "Draft"}];
+  await h.$("saveAuthorTemplate").click();
+  const r = harness();
+  r.initial.author_templates = h.initial.author_templates;
+  const key = "skri.template-form:book";
+  r.storage.set(key, h.storage.get(key));
+  await open(r);
+  assert.equal(r.$("templateChoice").value, "17");
+  assert.equal(r.$("templateBody").value, "Draft");
+});
+
+test("a delayed save cannot select an old template over newer edits", async () => {
+  const h = harness();
+  await open(h);
+  h.$("templateName").value = "First";
+  h.initial.author_save_template = 23;
+  h.initial.author_templates = [{id: 23, title: "First", body: "Old"}];
+  const saving = h.$("saveAuthorTemplate").click();
+  h.$("templateBody").value = "Second";
+  h.$("templateBody").handlers.input();
+  await saving;
+  assert.equal(h.$("templateChoice").value, "-1");
+  assert.equal(h.$("templateBody").value, "Second");
+});
