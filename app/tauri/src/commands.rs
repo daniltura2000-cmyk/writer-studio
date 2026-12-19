@@ -733,7 +733,7 @@ pub fn list_docs(root: String) -> CmdResult<Vec<DocDto>> {
         .conn()
         .prepare(
             "SELECT path, COALESCE(title,''), COALESCE(word_count,0), COALESCE(mtime,0)
-             FROM docs WHERE kind='manuscript' ORDER BY path",
+             FROM docs WHERE kind='manuscript'",
         )
         .map_err(|e| e.to_string())?;
     let rows = stmt
@@ -758,7 +758,10 @@ pub fn list_docs(root: String) -> CmdResult<Vec<DocDto>> {
             })
         })
         .map_err(|e| e.to_string())?;
-    Ok(rows.flatten().collect())
+    let order = skri_core::documents::chapter_order_key;
+    let mut docs: Vec<DocDto> = rows.flatten().collect();
+    docs.sort_by(|a, b| order(&a.path).cmp(&order(&b.path)));
+    Ok(docs)
 }
 
 #[derive(serde::Serialize, Clone, Debug)]
@@ -2137,6 +2140,49 @@ mod tests {
         assert_eq!(docs[0].path, "manuscript/01.md");
         assert_eq!(docs[0].title, "Глава один");
         assert_eq!(docs[0].word_count, 3);
+    }
+
+    #[test]
+    fn chapter_lists_and_exports_order_mixed_width_numbers() {
+        let root = tmp_root("chapter-order");
+        let path = std::path::Path::new(&root);
+        let store = ProjectStore::init(path, "novelist-uk", "uk").unwrap();
+        let chapters = [
+            ("manuscript/2.md", "Другий"),
+            ("manuscript/003.md", "Третій"),
+            ("manuscript/999.md", "Перед тисячею"),
+            ("manuscript/1000.md", "Тисячний"),
+            ("manuscript/appendix.md", "Додаток"),
+        ];
+        std::fs::create_dir_all(path.join("manuscript")).unwrap();
+        for (rel, body) in chapters {
+            std::fs::write(path.join(rel), body).unwrap();
+        }
+        let expected: Vec<_> = chapters.iter().map(|(rel, _)| *rel).collect();
+        let docs = list_docs(root.clone()).unwrap();
+        assert_eq!(
+            docs.iter().map(|doc| doc.path.as_str()).collect::<Vec<_>>(),
+            expected
+        );
+        let print = serde_json::to_value(
+            crate::author_commands::print_content(root.clone()).unwrap(),
+        )
+        .unwrap();
+        let print_paths: Vec<_> = print["chapters"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|doc| doc["path"].as_str().unwrap())
+            .collect();
+        assert_eq!(print_paths, expected);
+        let epub_path = path.join("comparison.epub");
+        let report = skri_core::scrub::build(&store, &epub_path, &Default::default()).unwrap();
+        assert_eq!(report.chapters, expected);
+        let bodies: Vec<_> = chapters.iter().map(|(_, body)| *body).collect();
+        for (format, separator) in [("txt", "\n\n"), ("md", "\n\n---\n\n")] {
+            let exported = export_manuscript(root.clone(), format.into()).unwrap();
+            assert_eq!(std::fs::read_to_string(exported).unwrap(), bodies.join(separator));
+        }
     }
 
     /// new_doc: нумерація NNN, шаблон frontmatter, реіндекс бачить нову главу.

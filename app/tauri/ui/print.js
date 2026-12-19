@@ -105,31 +105,25 @@
         item.append(link);
         list.append(item);
         let first = true;
-        for (const block of chapter.body
+        for (let block of chapter.body
           .replace(/\r\n/g, "\n")
           .split(/\n\s*\n/)) {
-          if (!block.trim()) continue;
-          const heading = /^(#{1,3})\s+([^\n]+)$/.exec(block);
-          if (
-            first &&
-            heading &&
-            heading[1] === "#" &&
-            heading[2].trim() === chapter.title.trim()
-          ) {
+          let heading;
+          while ((heading = /^(#{1,3})[ \t]+([^\n]+)(?:\n|$)/.exec(block))) {
+            const [, hashes, text] = heading;
+            const repeatsTitle = first && hashes === "#" &&
+              text.trim() === chapter.title.trim();
+            if (!repeatsTitle)
+              section.append(el(hashes.length === 1 ? "h2" : "h3", text));
             first = false;
-            continue;
+            block = block.slice(heading[0].length);
           }
+          if (!block.trim()) continue;
           first = false;
-          if (heading)
-            section.append(
-              el("h" + Math.min(3, heading[1].length + 1), heading[2]),
-            );
-          else {
-            const p = el("p", block);
-            if (/^\s*([-*_])(?:\s*\1){2,}\s*$/.test(block))
-              p.className = "scene-break";
-            section.append(p);
-          }
+          const p = el("p", block);
+          if (/^\s*([-*_])(?:\s*\1){2,}\s*$/.test(block))
+            p.className = "scene-break";
+          section.append(p);
         }
         main.append(section);
       });

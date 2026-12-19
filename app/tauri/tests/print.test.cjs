@@ -3,7 +3,7 @@ const { test } = require("node:test"),
   fs = require("node:fs"),
   vm = require("node:vm"),
   path = require("node:path");
-function harness(pending = false, language) {
+function harness(pending = false, language, chapterBody) {
   const elements = new Map(),
     calls = [];
   class El {
@@ -43,7 +43,7 @@ function harness(pending = false, language) {
     chapters: [
       {
         title: "Початок",
-        body: "# Початок\n\nКирилиця ґ ї є.\n\n<script>alert(1)</script>\n\n## Інша частина",
+        body: chapterBody ?? "# Початок\n\nКирилиця ґ ї є.\n\n<script>alert(1)</script>\n\n## Інша частина",
       },
     ],
   };
@@ -75,6 +75,18 @@ function harness(pending = false, language) {
   return { get, calls, document, finish: () => finish() };
 }
 const tick = () => new Promise(setImmediate);
+test("PDF recognizes heading lines followed immediately by prose", async () => {
+  const h = harness(false, "uk", "# Початок\r\nПерша фраза.\r\n\r\n## Підрозділ\r\nДруга фраза.");
+  await tick();
+  const chapter = h.get("manuscript").children[2];
+  assert.deepEqual(chapter.children.map(({ tag, textContent }) => [tag, textContent]), [
+    ["h1", "Початок"],
+    ["p", "Перша фраза."],
+    ["h3", "Підрозділ"],
+    ["p", "Друга фраза."],
+  ]);
+});
+
 test("PDF controls, status and contents follow the selected UI language", async () => {
   for (const [language, save, contents] of [
     ["ru", "Сохранить PDF", "Содержание"],

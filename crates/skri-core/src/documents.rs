@@ -3,6 +3,15 @@ use crate::{frontmatter, Result};
 use std::{collections::BTreeMap, path::Path};
 type Metadata = BTreeMap<String, BTreeMap<String, String>>;
 
+/// Sort manuscript paths by their leading chapter number, then by path.
+/// Unnumbered files follow the numbered chapters.
+pub fn chapter_order_key(rel: &str) -> (i64, &str) {
+    let filename = rel.rsplit('/').next().unwrap_or("");
+    let digits = filename.bytes().take_while(u8::is_ascii_digit).count();
+    let number = filename[..digits].parse::<i64>().ok();
+    (number.unwrap_or(i64::MAX), rel)
+}
+
 /// Sidecar fields work for both TXT and Markdown without changing prose.
 pub fn sidecar(root: &Path, rel: &str) -> Result<BTreeMap<String, String>> {
     let path = root.join(".skri/documents.json");

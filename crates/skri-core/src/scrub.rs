@@ -125,7 +125,7 @@ pub fn build(store: &ProjectStore, out_path: &Path, opts: &ScrubOptions) -> Resu
     let conn = store.conn();
     conn.execute_batch(SCHEMA)?;
 
-    let paths: Vec<String> = {
+    let mut chapters: Vec<String> = {
         let mut stmt = conn.prepare(
             "SELECT path FROM docs WHERE kind='manuscript' ORDER BY path",
         )?;
@@ -135,12 +135,8 @@ pub fn build(store: &ProjectStore, out_path: &Path, opts: &ScrubOptions) -> Resu
             .collect();
         rows
     };
-    // порядок як у release.rs: ведучі цифри імені файла, інакше сорт за шляхом
-    let mut chapters: Vec<(i64, String)> = paths
-        .into_iter()
-        .map(|p| (chapter_number(&p).unwrap_or(i64::MAX), p))
-        .collect();
-    chapters.sort_by(|a, b| a.0.cmp(&b.0).then_with(|| a.1.cmp(&b.1)));
+    let order = crate::documents::chapter_order_key;
+    chapters.sort_by(|a, b| order(a).cmp(&order(b)));
     if chapters.is_empty() {
         return Err(Error::Invalid(
             "у manuscript/ немає жодної глави — збирати нічого".into(),
@@ -154,7 +150,7 @@ pub fn build(store: &ProjectStore, out_path: &Path, opts: &ScrubOptions) -> Resu
         body: String,
     }
     let mut srcs: Vec<ChapterSrc> = Vec::new();
-    for (_, rel) in &chapters {
+    for rel in &chapters {
         let parsed = crate::documents::read(&store.root, rel)?;
         srcs.push(ChapterSrc {
             doc_path: rel.clone(),
@@ -471,7 +467,7 @@ pub fn build(store: &ProjectStore, out_path: &Path, opts: &ScrubOptions) -> Resu
         title: book_title,
         date,
         language,
-        chapters: chapters.iter().map(|(_, p)| p.clone()).collect(),
+        chapters,
         changes,
         output: output.clone(),
         sha256: sha.clone(),
@@ -712,17 +708,6 @@ pub fn zip_stored(entries: &[(&str, &[u8])]) -> Vec<u8> {
 }
 
 // --- внутрішні хелпери ---
-
-/// Номер глави з імені файла: ведучі цифри («03-розділ.md» → 3) — як у release.rs.
-fn chapter_number(rel: &str) -> Option<i64> {
-    let stem = rel.rsplit('/').next()?;
-    let digits: String = stem.chars().take_while(|c| c.is_ascii_digit()).collect();
-    if digits.is_empty() {
-        None
-    } else {
-        digits.parse().ok()
-    }
-}
 
 /// Перший `# ` заголовок тіла (текст без `#`).
 fn first_h1(body: &str) -> Option<String> {
